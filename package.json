@@ -28,6 +28,7 @@
     "@capgo/capacitor-updater": "^8.54.2",
     "@supabase/supabase-js": "^2.119.0",
     "jsqr": "^1.4.0",
+    "pdfjs-dist": "^6.5.438",
     "qrcode-generator": "^2.0.4"
   },
   "devDependencies": {
