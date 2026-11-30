@@ -4,7 +4,7 @@ import { h, icon, toast } from '../../shared/ui.js';
 import { ensureCss, openApp, local } from '../../shared/kit.js';
 export const MINIAPPS = [];
 export function registerMiniApp(a) { const i = MINIAPPS.findIndex(x => x.id === a.id); if (i >= 0) MINIAPPS.splice(i, 1); MINIAPPS.push(a); }
-registerMiniApp({ id: 'clima', name: 'Clima', desc: 'Pronóstico por horas y 7 días', emoji: '🌤️', color: '#2F80ED', load: () => import('./apps/clima.js') });
+registerMiniApp({ id: 'clima', name: 'DUNA Clima', desc: '14 días, aire, radar, IDEAM y plan con IA', emoji: '🌤️', color: '#2F80ED', load: () => import('./apps/clima.js') });
 registerMiniApp({ id: 'divisas', name: 'TRM y divisas', desc: 'Dólar oficial y conversor', emoji: '💱', color: '#1E9E6A', load: () => import('./apps/divisas.js') });
 registerMiniApp({ id: 'calc', name: 'Calculadora', desc: 'Rápida, con historial', emoji: '🧮', color: '#5B4BDB', load: () => import('./apps/calc.js') });
 registerMiniApp({ id: 'qr', name: 'QR', desc: 'Escanear y crear códigos', emoji: '🔳', color: '#16212A', load: () => import('./apps/qr.js') });
@@ -27,5 +27,5 @@ export async function renderApps(side, head) {
     rec.length ? [h('h4', { class: 'sec-t' }, 'Recientes'), h('div', { class: 'ma-rec' }, rec.map(a => h('button', { class: 'ma-chip', onclick: () => openMiniApp(a.id) }, h('span', null, a.emoji), a.name)))] : null,
     h('div', { class: 'pay-card', role: 'note' }, h('div', null, h('b', null, 'DUNA Pay'), h('small', null, 'Pagos y transferencias entre contactos')), h('em', null, 'Próximamente')),
     h('h4', { class: 'sec-t' }, 'Herramientas'), h('div', { class: 'ma-grid' }, MINIAPPS.map(tile)),
-    h('p', { class: 'fine center dsc-foot' }, 'Datos abiertos y gratuitos: Open-Meteo, Banco de la República vía datos.gov.co (TRM), ExchangeRate-API (open.er-api.com), Nager.Date, Wikipedia y USGS.')));
+    h('p', { class: 'fine center dsc-foot' }, 'Datos abiertos y gratuitos: Open-Meteo, IDEAM (datos.gov.co), Copernicus CAMS, RainViewer, NASA GIBS, Banco de la República vía datos.gov.co (TRM), ExchangeRate-API (open.er-api.com), Nager.Date, Wikipedia y USGS.')));
 }

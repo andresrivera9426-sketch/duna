@@ -79,3 +79,11 @@ bash tools/publish.sh "mensaje"   # build + zip + manifiesto + commit + push →
 - **Subidas**: la burbuja aparece al instante y la subida sigue en segundo plano (XHR directo a Storage, 2 a la vez) con anillo de progreso, cancelar (X) y reintentar. Fotos: WebP 1600 px (HD 2560). Video: no se recomprime en el teléfono (necesitaría una librería pesada o re-codificar en tiempo real); límite 16 MB y aviso desde 8 MB.
 - **Redactor**: [+] [texto con emoji dentro, crece hasta 40 % de la pantalla] [micrófono ↔ enviar]. El + abre la hoja Compartir (Fotos y videos, Cámara, Documento, Audio, Ubicación, Contacto, Encuesta, Programar, IA DUNA). IA DUNA: botón ✦ del encabezado (sugerir, mejorar mi mensaje, @IA, resumir) y "Preguntar a IA DUNA" al mantener presionado un mensaje. Buscar quedó en ⋮.
 - Pruebas: `tests/viewer.mjs`, `tests/media-perf.mjs`, `tests/shots-v110.mjs`.
+
+## DUNA Clima (extensión, rama `clima-extension`)
+- La mini app **Clima** (`src/features/miniapps/apps/clima.js`) importa la extensión publicada en otro repo: `andresrivera9426-sketch/duna-clima` (https://andresrivera9426-sketch.github.io/duna-clima/clima-app.js, `export mount(contenedor, host)`). Se baja solo al abrirla y se actualiza publicando ese repo, sin APK ni OTA de DUNA. Toma la versión nueva como máximo cada hora.
+- Si no hay red o la extensión no carga en 9 s, abre el clima básico incluido (`clima-lite.js`, el anterior).
+- **Host de DUNA**: `ia(text)` usa `askIA('chat')` con `iaConsent()`; la llave de Gemini sigue solo en la función `ia`. `addReminder` usa `addNote()` de `notas.js`, con notificación local en Android. `share` usa `shareToChat`. `open` abre DistriPostobon dentro de DUNA, con un visor `app` e iframe.
+- La web independiente comparte dominio con DUNA web: usa la misma sesión (`duna-auth`) y las mismas Notas (`duna-notas`).
+- CSS: `.rd-clima` en `web/discover.css`. Las hojas (consentimiento de IA, compartir) quedan por encima de la capa del clima.
+- Prueba: `DUNA_TEST_USER=… DUNA_TEST_PASS=… node tests/clima-extension.mjs http://localhost:8089/`.

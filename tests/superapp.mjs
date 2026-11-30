@@ -88,7 +88,7 @@ const app = async (id, sel, check, label, act) => {
   await p.waitForSelector('.reader.rd-app ' + sel, { timeout: 30000 }).catch(() => {}); if (act) await act(); await sleep(700);
   ok(await p.evaluate(check), label); await shot('app-' + id); await closeLayer(); await sleep(200);
 };
-await app('clima', '.wx-now', () => /°/.test(document.querySelector('.wx-t')?.textContent || '') && document.querySelectorAll('.wx-d').length === 7, 'Clima (Open-Meteo): ahora, por horas y 7 días');
+await app('clima', '.dc-hero', () => /°/.test(document.querySelector('.dc-temp')?.textContent || '') && document.querySelectorAll('.dc-d').length >= 14, 'DUNA Clima (extensión): ahora, 48 h y 14 días');
 await app('divisas', '.fx-res b', () => /\$/.test(document.querySelector('.fx-trm b')?.textContent || '') && /\$/.test(document.querySelector('.fx-res b')?.textContent || ''), 'TRM oficial y conversor');
 await app('calc', '.calc-k', () => document.querySelector('.calc-d').textContent === '42', 'Calculadora: 12+30×1 = 42', async () => { for (const k of ['1', '2', '+', '3', '0', '×', '1', '=']) await p.evaluate(x => document.querySelector(`.ck[data-k="${x}"]`).click(), k); });
 await app('qr', '.seg', () => !!document.querySelector('.qr-out svg'), 'QR: crear código', async () => { await p.evaluate(() => [...document.querySelectorAll('.seg-b')].find(b => b.textContent === 'Crear').click()); await sleep(200); await p.type('.qr-b textarea', 'https://andresrivera9426-sketch.github.io/duna/'); });
