@@ -1,0 +1,27 @@
+// 1.1.0 en la APK instalada: chat nuevo, visor, Atrás de Android cierra el visor y no el chat. Uso: node tests/android-v110.mjs <carpeta>
+import { adb, attach, waitFor, sleep, shot } from './android-cdp.mjs';
+const DIR = process.argv[2] || 'tests/out'; const PEER = 'prueba_ia_b_mwehcbaf';
+let fails = 0; const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; };
+const c = await attach(); await waitFor(c, `!!document.querySelector('.chat-row[data-chat]')`, 40000);
+const v = await c.ev(`document.querySelector('link[href^="styles.css"]')?.href.split('v=')[1]`); ok(v === '202611302139', 'La APK 1.0.9 corre la versión web ' + v);
+const id = process.env.CHAT || await c.ev(`[...window.__duna.S.chats.values()].find(x => x.type === 'direct' && window.__duna.S.profiles.get(x.other_id)?.username === '${PEER}')?.id`);
+await c.ev(`document.querySelectorAll('.sheet-wrap').forEach(s => s.remove()); document.querySelector('.chat-row[data-chat="${id}"]').click()`);
+await waitFor(c, `!!document.querySelector('#msgs .media')`, 30000); await sleep(5000);
+ok(await c.ev(`!document.querySelector('.comp-box .ia-btn') && !!document.querySelector('.conv-head .ia-head') && !!document.querySelector('.comp-row .plus-btn')`), 'Redactor nuevo: + | texto | micrófono, IA en el encabezado');
+shot(DIR + '/apk-despues-chat.png');
+await c.ev(`(() => { const a = [...document.querySelectorAll('#msgs .media:not(.vid)')]; const el = a[a.length - 1]; el.scrollIntoView({ block: 'center' }); el.click(); })()`);
+await waitFor(c, `!!document.querySelector('.mv .mv-slide.cur img.mv-img')`, 20000).catch(() => {}); await sleep(3000);
+ok(await c.ev(`!!document.querySelector('.mv')`), 'El visor abre en la app'); shot(DIR + '/apk-despues-visor-foto.png');
+adb('shell input keyevent KEYCODE_BACK'); await sleep(1500);
+ok(await c.ev(`!document.querySelector('.mv') && window.__duna.S.current === '${id}' && !!document.querySelector('#msg-input')`), 'Atrás de Android cierra el visor y deja el chat abierto');
+await c.ev(`(() => { const a = [...document.querySelectorAll('#msgs .media.vid')]; const el = a[a.length - 1]; el.scrollIntoView({ block: 'center' }); el.click(); })()`);
+await waitFor(c, `(() => { const v = document.querySelector('.mv-slide.cur video'); return v && v.currentTime > 1; })()`, 60000).catch(() => {});
+ok(await c.ev(`(() => { const v = document.querySelector('.mv-slide.cur video'); return !!v && v.currentTime > 1; })()`), 'El video se reproduce en el visor de la app');
+await c.ev(`(() => { const v = document.querySelector('.mv-slide.cur video'); v.pause(); document.querySelector('.mv').classList.remove('ui-off'); })()`); await sleep(600);
+shot(DIR + '/apk-despues-visor-video.png');
+adb('shell input keyevent KEYCODE_BACK'); await sleep(1500);
+ok(await c.ev(`!document.querySelector('.mv') && window.__duna.S.current === '${id}'`), 'Atrás cierra el visor de video y el chat sigue abierto');
+await c.ev(`(() => { const t = document.getElementById('msg-input'); t.focus(); t.value = 'Hola! Te paso las fotos del paseo del domingo, mira la del video tambien. Despues me cuentas cual te gusta mas para imprimirla'; t.dispatchEvent(new Event('input')); })()`); await sleep(1500);
+shot(DIR + '/apk-despues-escribiendo.png');
+await c.ev(`(() => { const t = document.getElementById('msg-input'); t.value = ''; t.dispatchEvent(new Event('input')); t.blur(); })()`);
+c.close(); console.log(fails ? fails + ' FALLO(S)' : 'TODO OK'); process.exit(fails ? 1 : 0);
