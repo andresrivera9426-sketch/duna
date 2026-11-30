@@ -18,7 +18,10 @@ const newer = (a, b) => String(a || '') > String(b || ''); // versiones = sello 
 let busy = false, nativeBuild = 0, apkNotice = null;
 
 /** Antes de pintar nada: si ya hay un bundle descargado y verificado, se activa aquí (la pantalla de inicio aún cubre la recarga). */
+const markBad = v => { if (!v) return; const bad = get(K.bad) || []; if (!bad.includes(v)) put(K.bad, [...bad, v].slice(-10)); if (get(K.ready)?.version === v) put(K.ready, null); };
 export async function applyPendingAtLaunch() {
+  // Se intentó pasar a `done` pero sigue corriendo otra versión: el bundle nuevo falló y el plugin hizo rollback → no reintentar
+  const tried = get(K.done); if (tried && tried !== __DUNA_V__) { markBad(tried); put(K.done, null); return false; }
   const r = get(K.ready);
   if (!r || !newer(r.version, __DUNA_V__) || (get(K.bad) || []).includes(r.version)) { if (r) put(K.ready, null); return false; }
   try { put(K.done, r.version); return await Promise.race([Up.set({ id: r.id }).then(() => true), new Promise(res => setTimeout(() => res(false), 5000))]); } // set() recarga el WebView: no se ejecuta nada más
@@ -29,12 +32,11 @@ export async function applyPendingAtLaunch() {
 export async function otaReady(hooks = {}) {
   await Up.notifyAppReady().catch(() => {});
   const failed = await Up.getFailedUpdate?.().catch(() => null);
-  const fv = failed?.bundle?.version;
-  if (fv) { const bad = get(K.bad) || []; if (!bad.includes(fv)) put(K.bad, [...bad, fv].slice(-10)); if (get(K.ready)?.version === fv) put(K.ready, null); }
-  Up.addListener('updateFailed', e => { const v = e?.bundle?.version; if (v) put(K.bad, [...(get(K.bad) || []), v].slice(-10)); }).catch?.(() => {});
+  markBad(failed?.bundle?.version);
+  Up.addListener('updateFailed', e => markBad(e?.bundle?.version)).catch?.(() => {});
   const info = await App.getInfo().catch(() => ({})); nativeBuild = +info.build || 0;
   const done = get(K.done);
-  if (done) { put(K.done, null); if (done === __DUNA_V__) setTimeout(() => hooks.toast?.('DUNA se actualizó'), 1500); }
+  if (done) { put(K.done, null); if (done === __DUNA_V__) setTimeout(() => hooks.toast?.('DUNA se actualizó'), 1500); else markBad(done); }
   setTimeout(() => check(hooks), 4000);
   App.addListener('appStateChange', ({ isActive }) => { if (isActive) resume(hooks); });
 }

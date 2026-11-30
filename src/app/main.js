@@ -368,7 +368,7 @@ function notify(c, m, open) {
 // ===== Arranque =====
 async function boot() {
   // App nativa: si ya hay una versión web nueva descargada y verificada, se activa antes de pintar (la pantalla de inicio cubre la recarga)
-  if (isNative() && localStorage.getItem('duna.ota.ready') && await L.ota().then(m => m.applyPendingAtLaunch()).catch(() => false)) return;
+  if (isNative() && (localStorage.getItem('duna.ota.ready') || localStorage.getItem('duna.ota.done')) && await L.ota().then(m => m.applyPendingAtLaunch()).catch(() => false)) return;
   nativeEarly();
   applyTheme();
   interceptLinks();
