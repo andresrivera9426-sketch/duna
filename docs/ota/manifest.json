@@ -5,7 +5,10 @@
   "checksum": "0000000000000000000000000000000000000000000000000000000000000000",
   "size": 346223,
   "files": 77,
-  "minNative": 10,
-  "apk": null,
+  "minNative": 11,
+  "apk": {
+    "version": "1.0.10-prueba",
+    "url": "https://drive.usercontent.google.com/download?id=1zc3r81V1Muc2ZEkFEpXD37RppRYQqtEo&export=download&confirm=t"
+  },
   "date": "2026-11-30T20:47:01.676Z"
 }
