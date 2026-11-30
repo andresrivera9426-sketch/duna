@@ -13,7 +13,7 @@ const DOCS = 'docs', OTA = path.join(DOCS, 'ota');
 const BASE = process.env.DUNA_OTA_BASE || 'https://andresrivera9426-sketch.github.io/duna/ota/';
 const cfg = JSON.parse(fs.readFileSync('tools/ota.config.json', 'utf8'));
 const sw = fs.readFileSync(path.join(DOCS, 'sw.js'), 'utf8');
-const version = (sw.match(/duna-(\d{12})/) || [])[1];
+const version = process.env.DUNA_OTA_VERSION || (sw.match(/duna-(\d{12})/) || [])[1];
 if (!version) throw new Error('No encuentro la versión en docs/sw.js: corre antes node tools/build.mjs');
 
 // Lista de archivos (orden fijo) sin ota/ ni 404.html (la app nativa no los usa)
@@ -26,7 +26,8 @@ const crcT = new Int32Array(256).map((_, n) => { let c = n; for (let k = 0; k < 
 const crc32 = b => { let c = -1; for (const x of b) c = crcT[(c ^ x) & 255] ^ (c >>> 8); return (c ^ -1) >>> 0; };
 const parts = [], central = []; let off = 0; const DT = 0x0021, DD = 0x5A61; // 2025-03-01 00:01
 for (const r of files) {
-  const raw = fs.readFileSync(path.join(DOCS, r)), name = Buffer.from(r), crc = crc32(raw);
+  // Solo para probar el rollback: DUNA_OTA_BROKEN=1 empaqueta un app.js que falla al arrancar (la web publicada no cambia)
+  const raw = process.env.DUNA_OTA_BROKEN && r === 'app.js' ? Buffer.from("throw new Error('bundle roto de prueba');\n") : fs.readFileSync(path.join(DOCS, r)), name = Buffer.from(r), crc = crc32(raw);
   let data = zlib.deflateRawSync(raw, { level: 9 }), method = 8; if (data.length >= raw.length) { data = raw; method = 0; }
   const lh = Buffer.alloc(30); lh.writeUInt32LE(0x04034b50, 0); lh.writeUInt16LE(20, 4); lh.writeUInt16LE(0x0800, 6); lh.writeUInt16LE(method, 8); lh.writeUInt16LE(DT, 10); lh.writeUInt16LE(DD, 12);
   lh.writeUInt32LE(crc, 14); lh.writeUInt32LE(data.length, 18); lh.writeUInt32LE(raw.length, 22); lh.writeUInt16LE(name.length, 26);
