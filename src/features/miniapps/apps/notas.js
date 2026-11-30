@@ -21,6 +21,11 @@ function webSchedule(n) {
   webTimers.set(n.nid, setTimeout(() => { if ('Notification' in window && Notification.permission === 'granted') navigator.serviceWorker?.ready.then(r => r.showNotification('⏰ Recordatorio', { body: n.text, tag: 'nota-' + n.nid })).catch(() => {}); toast('⏰ ' + n.text, 8000); }, ms));
 }
 async function unschedule(n) { clearTimeout(webTimers.get(n.nid)); await LN()?.cancel({ notifications: [{ id: n.nid }] }).catch(() => {}); }
+/** Crea una nota con recordatorio desde otra parte de DUNA (p. ej. DUNA Clima). */
+export async function addNote(text, at) {
+  const n = { id: crypto.randomUUID(), nid: nid(), text: String(text).slice(0, 2000), at: at ? new Date(at).toISOString() : null, created: Date.now(), done: false };
+  save([n, ...all()]); await schedule(n); return true;
+}
 export function mount(ctx) {
   const list = h('div', { class: 'nt-list' });
   const ta = h('textarea', { rows: 2, maxlength: 2000, placeholder: 'Escribe una nota…', 'aria-label': 'Nueva nota' });

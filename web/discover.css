@@ -199,3 +199,5 @@
 .mp-on .mod-body{padding-bottom:4.5rem}
 @media (max-width:899px){#app.in-chat~#miniplayer{display:none}}
 @media (min-width:900px){.miniplayer{left:1rem;right:auto;bottom:1rem;width:360px}}
+.rd-clima .rd-body{padding:0;background:#1F6FE5}
+.reader.rd-clima~.sheet-wrap{z-index:90} /* hojas (consentimiento IA, compartir) por encima de DUNA Clima */
