@@ -141,6 +141,25 @@ public class DunaNativePlugin extends Plugin {
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         try { getContext().startActivity(i); } catch (Exception ignored) { }
     }
+    /** Descarga una APK nueva de DUNA con el gestor de descargas de Android (notificación → tocar para instalar). Solo https. */
+    @PluginMethod public void downloadApk(PluginCall call) {
+        String url = call.getString("url"), name = call.getString("name", "DUNA.apk");
+        if (url == null || !url.startsWith("https://")) { call.reject("url inválida"); return; }
+        name = name.replaceAll("[^A-Za-z0-9._-]", "_");
+        try {
+            android.app.DownloadManager dm = (android.app.DownloadManager) getContext().getSystemService(Context.DOWNLOAD_SERVICE);
+            android.app.DownloadManager.Request r = new android.app.DownloadManager.Request(Uri.parse(url))
+                .setTitle("DUNA " + call.getString("version", "")).setDescription("Nueva versión de la app DUNA")
+                .setMimeType("application/vnd.android.package-archive")
+                .setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                .setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, name);
+            long id = dm.enqueue(r);
+            JSObject o = new JSObject(); o.put("id", id); o.put("via", "downloads"); call.resolve(o);
+        } catch (Exception e) {
+            try { Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url)); i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); getContext().startActivity(i); JSObject o = new JSObject(); o.put("via", "browser"); call.resolve(o); }
+            catch (Exception e2) { call.reject(e2.getMessage()); }
+        }
+    }
     @PluginMethod public void openSettings(PluginCall call) { openNotifSettings(); call.resolve(); }
 
     /** Pide no restringir la batería (necesario solo para la vía propia sin FCM). */

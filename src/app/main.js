@@ -394,9 +394,15 @@ function otaGo() {
   if (!isNative() || S._ota) return; S._ota = 1;
   L.ota().then(m => m.otaReady({ toast: t => toast(t, 3000), apkNotice })).catch(e => console.warn('ota', e));
 }
+// La APK se descarga con el gestor de descargas de Android (sin salir de DUNA); al terminar, la notificación abre el instalador
+function downloadApk(apk) {
+  L.native().then(n => n.Duna.downloadApk({ url: apk.url, version: apk.version, name: 'DUNA-' + apk.version + '.apk' }))
+    .then(r => toast(r?.via === 'browser' ? 'Abriendo la descarga…' : 'Descargando DUNA ' + apk.version + '. Toca la notificación al terminar para instalarla.', 6000))
+    .catch(() => toast('No se pudo iniciar la descarga. Inténtalo de nuevo.'));
+}
 function apkNotice(apk) {
   const k = 'duna.apk.notice.' + apk.version; if (Date.now() - (+localStorage.getItem(k) || 0) < 864e5) return; localStorage.setItem(k, Date.now());
-  toast(h('span', null, `Hay una versión nueva de la app DUNA (${apk.version}) para instalar. `, h('button', { class: 'txt-btn', onclick: () => location.assign(apk.url) }, 'Descargar')), 12000);
+  toast(h('span', null, `Hay una versión nueva de la app DUNA (${apk.version}) para instalar. `, h('button', { class: 'link-btn', style: { color: 'var(--brand2, var(--brand))', fontWeight: 700, background: 'none', border: 0, padding: '4px 0', font: 'inherit' }, onclick: () => downloadApk(apk) }, 'Descargar')), 12000);
 }
 async function start() {
   document.body.innerHTML = '<div class="splash">' + '<div class="splash-logo"></div><p>Cargando tus chats…</p></div>';
