@@ -39,7 +39,7 @@ function versionLine() {
   const p = h('p', { class: 'fine app-ver', id: 'app-ver', style: { textAlign: 'center', padding: '8px 16px 16px' } }, 'DUNA · build ' + __DUNA_V__);
   if (document.documentElement.classList.contains('native')) import('../../services/ota.js').then(async o => {
     const i = await o.otaInfo();
-    const st = h('span', null), b = h('button', { class: 'txt-btn', id: 'ota-check', onclick: async () => { st.textContent = ' · buscando…'; const r = await o.check({}, true); st.textContent = ' · ' + ({ 'al día': 'estás al día', descargada: 'actualización lista: se aplica al volver a abrir DUNA', lista: 'actualización lista: se aplica al volver a abrir DUNA', offline: 'sin conexión', 'requiere apk': 'hay una APK nueva para instalar' })[r] || r; } }, 'Buscar actualizaciones');
+    const st = h('span', null), b = h('button', { class: 'link-btn', id: 'ota-check', style: { color: 'var(--brand)', fontWeight: 600, background: 'none', border: 0, padding: '4px', font: 'inherit', cursor: 'pointer' }, onclick: async () => { st.textContent = ' · buscando…'; const r = await o.check({}, true); st.textContent = ' · ' + ({ 'al día': 'estás al día', descargada: 'actualización lista: se aplica al volver a abrir DUNA', lista: 'actualización lista: se aplica al volver a abrir DUNA', offline: 'sin conexión', 'requiere apk': 'hay una APK nueva para instalar' })[r] || r; } }, 'Buscar actualizaciones');
     p.append(h('br'), `App ${i.native || ''}${i.build ? ' (' + i.build + ')' : ''} · ${i.bundle === 'builtin' ? 'código incluido en la APK' : 'actualizada en línea'} · `, b, st);
   }).catch(() => {});
   return p;
