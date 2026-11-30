@@ -1,5 +1,8 @@
 {
   "minNative": 10,
-  "apk": { "version": "1.0.9", "url": "" },
+  "apk": {
+    "version": "1.0.9",
+    "url": "https://drive.usercontent.google.com/download?id=1IaPkszRWNqF6QP1EvbmHii9eEDq7chCA&export=download&confirm=t"
+  },
   "keep": 2
 }
