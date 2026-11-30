@@ -167,7 +167,7 @@ try {
     ok('Fijar mensaje (barra visible para el otro)', await textIn(B, '#pinbar', 'Mensaje fijado', 15000));
   });
   await step('Buscar', async () => {
-    await A.click('.conv-head [aria-label="Buscar en el chat"]'); await A.waitForSelector('.insearch input'); await A.type('.insearch input', 'editado');
+    await A.click('.conv-head [aria-label="Más opciones"]'); await sleep(300); await A.evaluate(() => [...document.querySelectorAll('.menu button, [role=menu] button')].find(b => /^\s*Buscar\s*$/.test(b.textContent))?.click()); await A.waitForSelector('.insearch input'); await A.type('.insearch input', 'editado');
     ok('Buscar dentro del chat', await textIn(A, '.insearch', 'de', 8000) && await waitFn(A, () => document.querySelectorAll('.mrow mark').length > 0, null, 8000));
     await A.click('.insearch [aria-label="Cerrar búsqueda"]');
     await A.evaluate(() => document.querySelector('.side input[type=search]')).catch(() => {});

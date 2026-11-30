@@ -1,7 +1,7 @@
 import { sb } from '../../services/sb.js';
-import { h, icon, richText, onlyEmoji, fmtTime, fmtDur, fmtSize, toast, esc } from '../../shared/ui.js';
+import { h, icon, richText, onlyEmoji, fmtTime, fmtDur, fmtSize, toast, esc, download } from '../../shared/ui.js';
 import { S, nameOf, findMsg, previewText, systemText, emit, loadProfiles } from '../../services/state.js';
-import { mediaUrl } from '../../services/media.js';
+import { mediaUrl, mediaBlob } from '../../services/media.js';
 import { stickerUrl } from '../../shared/stickers.js';
 import { gifUrl } from '../../shared/gifs.js';
 import { avatar, ticks } from '../../shared/people.js';
@@ -51,7 +51,24 @@ function audioPlayer(m) {
 }
 
 // ===== Visor de medios =====
+// Visor integrado (módulo aparte que se descarga solo al abrir una foto o video)
+export function chatMediaList(chatId) { return (S.msgs.get(chatId) || []).filter(x => ['image', 'video'].includes(x.kind) && x.media && !x.view_once && !x.deleted_for_all && (x.media.path || x._localUrl)); }
+function toItem(m) {
+  const md = m.media || {};
+  return { m, kind: m.kind === 'video' ? 'video' : 'image', src: onp => mediaUrl(m, 'full', onp), pv: md.pv || m._localPv ? () => mediaUrl(m, 'pv') : null, poster: md.thumb,
+    title: m.sender_id === S.user.id ? 'Tú' : nameOf(m.sender_id), sub: new Date(m.created_at).toLocaleDateString('es-CO', { day: 'numeric', month: 'short' }) + ' · ' + fmtTime(m.created_at), caption: m.body || '', dur: md.dur };
+}
+export async function openMedia(m, opts = {}) {
+  const list = chatMediaList(m.chat_id); let idx = list.findIndex(x => x.id === m.id); if (idx < 0) { list.push(m); idx = list.length - 1; }
+  const v = await import('../../shared/mediaviewer.js');
+  return v.openViewer(list.map(toItem), idx, { ...opts, onDownload: it => saveMedia(it.m), onForward: it => import('./chat.js').then(c => c.forwardSheet([it.m])) });
+}
+export async function saveMedia(m) {
+  try { toast('Descargando…', 1200); const b = await mediaBlob(m); const ext = (b.type || m.media?.mime || '').split('/')[1]?.split(';')[0] || 'bin';
+    const base = (m.media?.name || 'duna-' + m.id).replace(/\.[a-z0-9]{2,5}$/i, ''); download(base + '.' + ext.replace('jpeg', 'jpg'), b); } catch { toast('No se pudo descargar'); }
+}
 export async function viewer(m, { onclose } = {}) {
+  if (!m.view_once) return openMedia(m, { onclose });
   const wrap = h('div', { class: 'viewer', role: 'dialog', 'aria-label': 'Visor' });
   const close = () => { wrap.remove(); document.removeEventListener('keydown', k); onclose && onclose(); };
   const k = e => e.key === 'Escape' && close();
@@ -130,29 +147,44 @@ function mediaBlock(m) {
     } }, icon('eye1', 20), opened ? 'Abierto' : (m.kind === 'image' ? 'Foto' : 'Video') + ' · ver una vez');
   }
   if (m.view_once) return h('div', { class: 'vo-pill done' }, icon('eye1', 20), (m.kind === 'image' ? 'Foto' : 'Video') + ' de una vista' + (S.vo.has(m.id) ? ' · abierta' : ''));
-  const box = h('div', { class: 'media' + (m.kind === 'video' ? ' vid' : ''), style: { aspectRatio: `${w} / ${hh}`, maxHeight: '340px', width: Math.min(300, 300 / Math.max(1, ratio)) + 'px', backgroundImage: md.thumb ? `url(${md.thumb})` : 'none' } });
+  const isVid = m.kind === 'video', usePv = !!(md.pv || m._localPv);
+  const box = h('div', { class: 'media' + (isVid ? ' vid' : '') + (md.thumb ? ' ph' : ''), style: { aspectRatio: `${w} / ${hh}`, maxHeight: '340px', width: Math.min(300, 300 / Math.max(1, ratio)) + 'px', backgroundImage: md.thumb ? `url(${md.thumb})` : 'none' } });
   if (m.kind === 'gif') box.classList.add('gif');
-  const load = async () => {
-    try {
-      const url = await mediaUrl(m);
-      if (m.kind === 'video') {
-        box.append(h('span', { class: 'vplay' }, icon('play', 28)), h('span', { class: 'vdur' }, fmtDur(md.dur)));
-        box.onclick = e => { e.stopPropagation(); viewer(m); };
-      } else {
-        const img = h('img', { src: url, alt: m.body || 'Foto', loading: 'lazy', onload: () => img.classList.add('in') }); box.append(img);
-        box.onclick = e => { e.stopPropagation(); viewer(m); };
-      }
-    } catch { box.append(h('span', { class: 'merr' }, 'No disponible')); }
-  };
-  load();
+  // Miniatura difuminada al instante; la vista previa liviana se pide solo cuando la burbuja se acerca a la pantalla.
+  // Los videos nunca se descargan para dibujar la burbuja: play y duración aparecen de una.
+  if (isVid) box.append(h('button', { class: 'vplay', 'aria-label': 'Reproducir video', onclick: e => { e.stopPropagation(); if (!m._up || m._up.st === 'send') inlinePlay(m, box); } }, icon('play', 28)), md.dur ? h('span', { class: 'vdur' }, fmtDur(md.dur)) : null);
+  if (!isVid || usePv) lazy(box, async () => {
+    try { const url = await mediaUrl(m, usePv ? 'pv' : 'full'); const img = h('img', { src: url, alt: m.body || (isVid ? 'Video' : 'Foto'), decoding: 'async', onload: () => { img.classList.add('in'); box.classList.remove('ph'); } }); box.prepend(img); }
+    catch { if (!isVid) box.append(h('span', { class: 'merr' }, 'No disponible')); }
+  });
+  box.onclick = e => { e.stopPropagation(); if (m._up && m._up.st !== 'send') return; if (box._v) { const t = box._v.currentTime; box._v.pause(); openMedia(m, { autoplay: true, startAt: t }); } else openMedia(m, { autoplay: isVid }); };
+  if ((m._up && m._up.st !== 'send') || (m._failed && m._retry)) box.append(upOverlay(m));
   return box;
+}
+const io = typeof IntersectionObserver === 'function' ? new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { io.unobserve(e.target); e.target._load?.(); e.target._load = null; } }), { rootMargin: '500px 0px' }) : null;
+function lazy(el, fn) { if (!io) return fn(); el._load = fn; io.observe(el); }
+async function inlinePlay(m, box) {
+  if (box._v) { box._v.paused ? box._v.play() : box._v.pause(); return; }
+  const pb = box.querySelector('.vplay'); const ring = h('span', { class: 'up-ring dl spin', style: { '--p': 0 } }); box.append(ring); if (pb) pb.hidden = true;
+  try {
+    const u = await mediaUrl(m, 'full', p => { ring.classList.remove('spin'); ring.style.setProperty('--p', Math.round(p * 100)); });
+    const v = h('video', { src: u, playsInline: true, class: 'vinline', preload: 'auto' }); box._v = v; box.append(v); ring.remove();
+    v.addEventListener('ended', () => { v.remove(); box._v = null; if (pb) pb.hidden = false; });
+    v.play().catch(() => { v.muted = true; v.play().catch(() => {}); });
+  } catch { ring.remove(); if (pb) pb.hidden = false; toast('No se pudo cargar el video'); }
+}
+function upOverlay(m) {
+  if (m._failed && m._retry) return h('button', { class: 'up-retry', 'aria-label': 'Reintentar envío', onclick: e => { e.stopPropagation(); m._retry(); } }, icon('rotate', 22), h('small', null, 'Reintentar'));
+  const p = Math.round((m._up?.p || 0) * 100);
+  return h('div', { class: 'up-ov' }, h('span', { class: 'up-ring' + (m._up?.st === 'prep' || !p ? ' spin' : ''), style: { '--p': p }, dataset: { p: p + '%' } }),
+    m._cancel ? h('button', { class: 'up-x', 'aria-label': 'Cancelar envío', onclick: e => { e.stopPropagation(); m._cancel(); } }, icon('x', 18)) : null);
 }
 function docCard(m) {
   const md = m.media || {}; const ext = (md.name || '').split('.').pop().toUpperCase().slice(0, 4) || 'DOC';
   return h('button', { class: 'doc', onclick: async e => {
     e.stopPropagation();
     try { const u = await mediaUrl(m); const a = h('a', { href: u, download: md.name || 'documento' }); document.body.append(a); a.click(); a.remove(); } catch { toast('No se pudo descargar'); }
-  } }, h('span', { class: 'doc-ic' }, ext), h('span', { class: 'doc-info' }, h('b', null, md.name || 'Documento'), h('small', null, fmtSize(md.size || 0) + ' · ' + (md.mime || ''))), icon('download', 20));
+  } }, h('span', { class: 'doc-ic' }, ext), h('span', { class: 'doc-info' }, h('b', null, md.name || 'Documento'), h('small', null, fmtSize(md.size || 0) + ' · ' + (md.mime || ''))), (m._up && m._up.st !== 'send') || (m._failed && m._retry) ? upOverlay(m) : icon('download', 20));
 }
 
 export function quoteBlock(q, onClick) {
@@ -165,7 +197,7 @@ const hueOf = id => { let x = 0; for (const c of id) x = (x * 31 + c.charCodeAt(
 
 export function msgSig(m) {
   const r = S.reactions.get(m.id); const v = S.votes.get(m.id);
-  return [m.id, m.body, m.edited_at, m.deleted_for_all, m._pending, m._failed, m._err, JSON.stringify(m.meta)?.length, m.media?.path, m.media?.thumb?.length,
+  return [m.id, m.body, m.edited_at, m.deleted_for_all, m._pending, m._failed, m._err, JSON.stringify(m.meta)?.length, m.media?.path, m.media?.thumb?.length, m.media?.w, m._up?.st, m._localPv ? 1 : 0,
     r ? [...r.values()].join('') : '', v ? v.map(x => x.user_id + x.option_idx).join() : '', m.sender_id === S.user.id ? String(m._tick) : '',
     S.stars.has(m.id), (S.pins.get(m.chat_id) || []).includes(m.id), S.vo.has(m.id), (S.tr?.get(m.id)?.t ?? S.tr?.get(m.id)) || '', m.reply_to ? (findMsg(m.chat_id, m.reply_to)?.body || '') : '', S.profiles.get(m.sender_id)?.display_name].join('|');
 }

@@ -142,13 +142,14 @@ export function upsertMsg(m) {
 }
 export function findMsg(chatId, id) { return (S.msgs.get(chatId) || []).find(m => m.id === id); }
 
-export async function sendMessage(chatId, { kind = 'text', body = null, meta = null, media = null, reply_to = null, view_once = false, forwarded = false }) {
+export async function sendMessage(chatId, { kind = 'text', body = null, meta = null, media = null, reply_to = null, view_once = false, forwarded = false, local: pre = null }) {
   const chat = S.chats.get(chatId);
-  const client_id = crypto.randomUUID();
-  const local = { id: 'tmp-' + client_id, client_id, chat_id: chatId, sender_id: S.user.id, kind, body, meta, media, reply_to, view_once, forwarded,
+  // `pre`: burbuja local que ya se mostraba mientras se subía el archivo (no se duplica)
+  const client_id = pre?.client_id || crypto.randomUUID();
+  const local = pre || { id: 'tmp-' + client_id, client_id, chat_id: chatId, sender_id: S.user.id, kind, body, meta, media, reply_to, view_once, forwarded,
     created_at: new Date().toISOString(), _pending: true, _dec: true };
   if (!S.msgs.has(chatId)) S.msgs.set(chatId, []);
-  S.msgs.get(chatId).push(local); emit('msgs', chatId);
+  if (pre) { Object.assign(pre, { media, body, meta, _failed: false }); emit('rerender', pre.id); } else { S.msgs.get(chatId).push(local); emit('msgs', chatId); }
   const row = { chat_id: chatId, sender_id: S.user.id, kind, reply_to, view_once, forwarded, client_id, media: media ? { ...media } : null, body, meta };
   try {
     if (isE2E(chat)) {
@@ -162,6 +163,8 @@ export async function sendMessage(chatId, { kind = 'text', body = null, meta = n
     const m = await decryptMsg(data, chatId); if (!m.enc) { m.body = data.body; m.meta = data.meta; }
     if (media?.thumb && m.media) m.media.thumb = media.thumb;
     if (m.media && local._localUrl) m._localUrl = local._localUrl;
+    if (m.media && local._localPv) m._localPv = local._localPv;
+    m._up = null;
     upsertMsg(m);
     const c = S.chats.get(chatId); if (c) { c.last_message = m; c.last_message_at = m.created_at; c.archived = c.archived && !!c.muted_until; }
     emit('msgs', chatId); emit('chats');

@@ -1,7 +1,7 @@
 import { sb, rpc } from '../../services/sb.js';
 import { h, $, icon, btn, menu, toast, sheet, fmtDur, fmtSize, debounce } from '../../shared/ui.js';
 import { S, sendMessage, previewText, nameOf, chatTitle, encryptFor, isE2E, findMsg, emit, upsertMsg } from '../../services/state.js';
-import { compressImage, videoInfo, audioDuration, uploadToChat, VoiceRecorder, LIMITS } from '../../services/media.js';
+import { compressImage, videoInfo, audioDuration, uploadXHR, uploadToChat, VoiceRecorder, LIMITS } from '../../services/media.js';
 import { quoteBlock } from './bubbles.js';
 import { sendTyping, renderMsgs, emojiSheet } from './chat.js';
 import { STICKERS, stickerUrl, EMOJI, recentEmoji } from '../../shared/stickers.js';
@@ -36,7 +36,7 @@ export function composer(c) {
   const mention = h('div', { class: 'mention-pop', hidden: true });
   const updateBtn = () => { const has = ta.value.trim().length > 0 || editing; sendB.innerHTML = ''; sendB.append(icon(has ? (editing ? 'check' : 'send') : 'mic', 22)); sendB.classList.toggle('mic', !has); sendB.setAttribute('aria-label', has ? 'Enviar' : 'Grabar nota de voz'); };
   ta.addEventListener('input', () => {
-    ta.style.height = 'auto'; ta.style.height = Math.min(140, ta.scrollHeight) + 'px'; updateBtn(); if (ta.value) sendTyping('text');
+    ta.style.height = 'auto'; ta.style.height = Math.min(Math.max(150, innerHeight * 0.4), ta.scrollHeight) + 'px'; wrap.classList.toggle('typing', !!ta.value); updateBtn(); if (ta.value) sendTyping('text');
     saveDraft(c.id, ta.value); if (!quickCheck(mention)) mentionCheck(c, mention);
   });
   ta.addEventListener('keydown', e => {
@@ -73,20 +73,27 @@ export function composer(c) {
   sendB.addEventListener('contextmenu', schedMenu);
   let lpT; sendB.addEventListener('touchstart', e => { if (!ta.value.trim()) return; lpT = setTimeout(() => schedMenu(e), 550); }, { passive: true });
   ['touchend', 'touchmove'].forEach(ev => sendB.addEventListener(ev, () => clearTimeout(lpT), { passive: true }));
-  const emojiB = btn('smile', 'Emojis, stickers y GIF', () => { panel.hidden = !panel.hidden; if (!panel.hidden) drawPanel(panel, c); });
-  const attachB = btn('clip', 'Adjuntar', e => attachMenu(c, e.currentTarget));
-  const camB = btn('camera', 'Cámara', () => pickFiles('image/*,video/*', true));
-  const iaB = btn('sparkle', 'IA DUNA: sugerir respuestas o mejorar tu mensaje', e => {
-    const t = ta.value.trim(); if (!t) return showSuggestions(c);
-    const rw = (style, label, ic) => ({ icon: ic, label, action: async () => { const old = ta.value; ta.disabled = true; try { const r = await iaRewrite(old, style); if (r) { ta.value = r; ta.dispatchEvent(new Event('input')); } } catch (er) { toast(er.message); } ta.disabled = false; ta.focus(); } });
-    menu([rw('corregir', 'Corregir ortografía', 'check'), rw('formal', 'Más formal', 'edit'), rw('amable', 'Más amable', 'smile'), rw('corto', 'Más corto', 'edit'), rw('divertido', 'Más divertido', 'smile'), rw('ingles', 'Traducir al inglés', 'globe'),
-      { icon: 'sparkle', label: 'Sugerir respuestas', action: () => showSuggestions(c) }], e.currentTarget); }); iaB.classList.add('ia-btn');
+  const emojiB = btn('smile', 'Emojis, stickers y GIF', () => { panel.hidden = !panel.hidden; if (!panel.hidden) drawPanel(panel, c); }); emojiB.classList.add('emoji-btn');
+  // Un solo botón "+" agrupa adjuntos, cámara e IA DUNA: el cuadro de texto ocupa casi todo el ancho
+  const attachB = btn('plus', 'Adjuntar', () => attachMenu(c)); attachB.classList.add('plus-btn');
   const sugBox = h('div', { id: 'ia-sugbox' });
-  wrap.append(panel, mention, sugBox, extra, h('div', { class: 'comp-row' }, h('div', { class: 'comp-box' }, emojiB, ta, iaB, attachB, camB), sendB));
+  wrap.append(panel, mention, sugBox, extra, h('div', { class: 'comp-row' }, attachB, h('div', { class: 'comp-box' }, ta, emojiB), sendB));
   const draft = localStorage.getItem('duna-draft:' + c.id); if (draft) { ta.value = draft; setTimeout(() => ta.dispatchEvent(new Event('input')), 0); }
   updateBtn();
   return wrap;
 }
+// Menú de IA DUNA (botón ✦ del encabezado del chat y opción "IA DUNA" del menú +)
+export function iaMenu(c, anchor) {
+  const t = ta?.value.trim();
+  const rw = (style, label, ic) => ({ icon: ic, label, action: async () => { const old = ta.value; ta.disabled = true; try { const r = await iaRewrite(old, style); if (r) { ta.value = r; ta.dispatchEvent(new Event('input')); } } catch (er) { toast(er.message); } ta.disabled = false; ta.focus(); } });
+  menu([
+    { icon: 'sparkle', label: 'Sugerir respuestas', action: () => showSuggestions(c) },
+    ...(t ? [rw('corregir', 'Corregir ortografía', 'check'), rw('formal', 'Más formal', 'edit'), rw('amable', 'Más amable', 'smile'), rw('corto', 'Más corto', 'edit'), rw('divertido', 'Más divertido', 'smile'), rw('ingles', 'Traducir al inglés', 'globe')] : []),
+    { icon: 'chat', label: 'Preguntar a IA DUNA en el chat (@IA)', action: () => askInChat() },
+    { icon: 'news', label: 'Resumir con IA DUNA', action: () => import('../ia/ia.js').then(m => m.iaSummary(c)) },
+  ], anchor);
+}
+export function askInChat(m) { if (m) setReply(m); if (!ta) return; if (!/^@IA\b/i.test(ta.value)) ta.value = '@IA ' + ta.value.replace(/^\s+/, ''); ta.focus(); ta.selectionStart = ta.selectionEnd = ta.value.length; ta.dispatchEvent(new Event('input')); }
 // Sugerencias de respuesta de IA DUNA (no se guardan; tocar una la pone en el cuadro de texto)
 export async function showSuggestions(c) {
   const x = $('#ia-sugbox'); if (!x || !ta) return;
@@ -156,17 +163,21 @@ function drawPanel(panel, c) {
 function insertAtCursor(t) { const s = ta.selectionStart ?? ta.value.length; ta.value = ta.value.slice(0, s) + t + ta.value.slice(ta.selectionEnd ?? s); ta.selectionStart = ta.selectionEnd = s + t.length; ta.dispatchEvent(new Event('input')); }
 
 // ===== Adjuntos =====
-function attachMenu(c, anchor) {
-  menu([
-    { icon: 'doc', label: 'Documento', action: () => pickFiles('*/*', false, 'document') },
-    { icon: 'image', label: 'Fotos y videos', action: () => pickFiles('image/*,video/*') },
-    { icon: 'camera', label: 'Cámara', action: () => pickFiles('image/*,video/*', true) },
-    { icon: 'headphones', label: 'Audio', action: () => pickFiles('audio/*', false, 'audio') },
-    { icon: 'location', label: 'Ubicación', action: () => locationSheet(c) },
-    { icon: 'user', label: 'Contacto', action: () => contactSheet(c) },
-    c.type !== 'channel' || ['owner', 'admin'].includes(c.my_role) ? { icon: 'poll', label: 'Encuesta', action: () => pollSheet(c) } : null,
-    { icon: 'calendar', label: 'Programar mensaje', action: () => scheduleSheet(c, ta?.value.trim() || '', reply) },
-  ], anchor);
+function attachMenu(c) {
+  let s;
+  const it = (ic, label, cls, fn) => h('button', { class: 'att-item ' + cls, onclick: () => { s.close(); fn(); } }, h('span', { class: 'att-ic' }, icon(ic, 24)), h('span', null, label));
+  const items = [
+    it('image', 'Fotos y videos', 'c1', () => pickFiles('image/*,video/*')),
+    it('camera', 'Cámara', 'c2', () => pickFiles('image/*,video/*', true)),
+    it('doc', 'Documento', 'c3', () => pickFiles('*/*', false, 'document')),
+    it('headphones', 'Audio', 'c4', () => pickFiles('audio/*', false, 'audio')),
+    it('location', 'Ubicación', 'c5', () => locationSheet(c)),
+    it('user', 'Contacto', 'c6', () => contactSheet(c)),
+    c.type !== 'channel' || ['owner', 'admin'].includes(c.my_role) ? it('poll', 'Encuesta', 'c7', () => pollSheet(c)) : null,
+    it('calendar', 'Programar', 'c8', () => scheduleSheet(c, ta?.value.trim() || '', reply)),
+    it('sparkle', 'IA DUNA', 'ia', () => iaMenu(c, $('#composer .plus-btn'))),
+  ];
+  s = sheet('Compartir', h('div', { class: 'att-grid' }, items));
 }
 function pickFiles(accept, capture, as) {
   const inp = h('input', { type: 'file', accept, multiple: !capture, style: { display: 'none' } });
@@ -181,30 +192,80 @@ export async function attachFiles(files, as) {
   const visual = items.every(i => ['image', 'video', 'gif'].includes(i.kind));
   let s; const cap = h('textarea', { rows: 2, placeholder: 'Añade un comentario…', maxlength: 2000 });
   const vo = h('input', { type: 'checkbox', id: 'vo-toggle' }); const hd = h('input', { type: 'checkbox', id: 'hd-toggle' });
-  const prev = h('div', { class: 'att-prev' }, items.map(it => it.kind === 'image' || it.kind === 'gif' ? h('img', { src: URL.createObjectURL(it.file), alt: '' }) : it.kind === 'video' ? h('video', { src: URL.createObjectURL(it.file), muted: true, controls: true, playsInline: true }) : h('div', { class: 'doc' }, h('span', { class: 'doc-ic' }, (it.file.name.split('.').pop() || 'DOC').slice(0, 4).toUpperCase()), h('span', { class: 'doc-info' }, h('b', null, it.file.name), h('small', null, fmtSize(it.file.size))))));
   const go = h('button', { class: 'btn primary', id: 'att-send' }, icon('send', 18), ' Enviar');
-  go.onclick = async () => {
-    go.disabled = true; go.textContent = 'Preparando…'; const caption = cap.value.trim(); const r = reply; clearExtra(); s.close();
-    for (let i = 0; i < items.length; i++) {
-      try { await sendFile(c.id, items[i], { caption: i === 0 ? caption : '', viewOnce: vo.checked, hd: hd.checked, replyTo: i === 0 ? r?.id : null }); }
-      catch (e) { toast('No se pudo enviar ' + items[i].file.name + ': ' + e.message); }
-    }
+  const note = h('p', { class: 'fine att-note' });
+  const prev = h('div', { class: 'att-prev' + (items.length > 1 ? ' multi' : '') });
+  const draw = () => {
+    prev.innerHTML = '';
+    items.forEach((it, k) => {
+      it._u ||= URL.createObjectURL(it.file);
+      const el = it.kind === 'image' || it.kind === 'gif' ? h('img', { src: it._u, alt: '', decoding: 'async' }) : it.kind === 'video' ? h('video', { src: it._u + '#t=0.1', muted: true, controls: items.length === 1, playsInline: true, preload: 'metadata' }) : h('div', { class: 'doc' }, h('span', { class: 'doc-ic' }, (it.file.name.split('.').pop() || 'DOC').slice(0, 4).toUpperCase()), h('span', { class: 'doc-info' }, h('b', null, it.file.name), h('small', null, fmtSize(it.file.size))));
+      prev.append(h('div', { class: 'att-cell' }, el, it.kind === 'video' ? h('span', { class: 'att-sz' }, fmtSize(it.file.size)) : null,
+        items.length > 1 ? btn('x', 'Quitar ' + it.file.name, () => { URL.revokeObjectURL(it._u); items.splice(k, 1); if (!items.length) return s.close(); draw(); }) : null));
+    });
+    const big = items.filter(i => i.kind === 'video' && i.file.size > 8e6);
+    note.textContent = big.length ? `Video de ${fmtSize(big[0].file.size)}: DUNA lo envía tal cual (máx. ${fmtSize(LIMITS.video)}). Con datos móviles puede tardar; graba en 720p para que suba más rápido.` : '';
+    go.lastChild.textContent = items.length > 1 ? ` Enviar ${items.length}` : ' Enviar';
   };
-  s = sheet(items.length > 1 ? `Enviar ${items.length} archivos` : 'Enviar archivo', h('div', { class: 'form' }, prev,
+  draw();
+  go.onclick = () => {
+    const caption = cap.value.trim(); const r = reply; clearExtra(); s.close();
+    // Cada archivo aparece al instante en el chat con su barra de progreso; la subida sigue en segundo plano
+    items.forEach((it, i) => sendFile(c.id, it, { caption: i === 0 ? caption : '', viewOnce: vo.checked, hd: hd.checked, replyTo: i === 0 ? r?.id : null }).catch(e => toast('No se pudo enviar ' + it.file.name + ': ' + e.message)));
+  };
+  s = sheet(items.length > 1 ? `Enviar ${items.length} archivos` : 'Enviar archivo', h('div', { class: 'form' }, prev, note,
     visual ? h('div', { class: 'att-opts' }, h('label', { class: 'switch' }, vo, h('span', null, icon('eye1', 16), ' Ver una vez')), items.some(i => i.kind === 'image') ? h('label', { class: 'switch' }, hd, h('span', null, 'Calidad HD (más peso)')) : null) : null,
     cap, go), { wide: true });
 }
+
+// ===== Cola de subidas: 2 a la vez, con progreso, cancelar y reintentar =====
+const upQ = []; let upRun = 0;
+function enqueue(job) { return new Promise((res, rej) => { upQ.push({ job, res, rej }); pump(); }); }
+function pump() { while (upRun < 2 && upQ.length) { const { job, res, rej } = upQ.shift(); upRun++; job().then(res, rej).finally(() => { upRun--; pump(); }); } }
+export function setUpProgress(m, p) {
+  m._up = { ...(m._up || {}), p };
+  const el = document.querySelector(`[data-id="${m.id}"] .up-ring`); if (el) { el.classList.remove('spin'); el.style.setProperty('--p', Math.round(p * 100)); el.dataset.p = Math.round(p * 100) + '%'; }
+}
 export async function sendFile(chatId, it, { caption = '', viewOnce = false, hd = false, replyTo = null } = {}) {
-  const f = it.file; let blob = f, media = { name: f.name, mime: f.type };
-  const id = 'up-' + crypto.randomUUID();
-  toast('Subiendo ' + (it.kind === 'image' ? 'foto' : it.kind === 'video' ? 'video' : 'archivo') + '…', 1500);
-  if (it.kind === 'image') { const r = await compressImage(f, hd ? 2560 : 1600, hd ? 0.85 : 0.72); blob = r.blob; Object.assign(media, { w: r.w, h: r.h, thumb: r.thumb, mime: blob.type }); if (blob.size > LIMITS.image) throw new Error('Imagen demasiado grande'); }
-  else if (it.kind === 'video') { const v = await videoInfo(f); Object.assign(media, { w: v.w, h: v.h, dur: v.dur, thumb: v.poster ? await shrinkDataUrl(v.poster) : v.thumb }); }
-  else if (it.kind === 'gif') { const r = await compressImage(f, 64, 0.5); Object.assign(media, { w: r.w * 10, h: r.h * 10, thumb: r.thumb }); const b = await createImageBitmap(f).catch(() => null); if (b) { media.w = b.width; media.h = b.height; } }
-  else if (it.kind === 'audio') { media.dur = await audioDuration(f); }
-  const up = await uploadToChat(chatId, blob, f.name);
-  Object.assign(media, up);
-  return sendMessage(chatId, { kind: it.kind, body: caption || null, media, view_once: viewOnce && ['image', 'video'].includes(it.kind), reply_to: replyTo });
+  const f = it.file, kind = it.kind;
+  const client_id = crypto.randomUUID();
+  const local = { id: 'tmp-' + client_id, client_id, chat_id: chatId, sender_id: S.user.id, kind, body: caption || null, meta: null,
+    media: { name: f.name, mime: f.type, size: f.size }, reply_to: replyTo, view_once: viewOnce && ['image', 'video'].includes(kind),
+    created_at: new Date().toISOString(), _pending: true, _dec: true, _up: { p: 0, st: 'prep' } };
+  if (kind === 'video' || kind === 'audio') local._localUrl = it._u || URL.createObjectURL(f);
+  if (!S.msgs.has(chatId)) S.msgs.set(chatId, []);
+  S.msgs.get(chatId).push(local); emit('msgs', chatId);
+  let prep = null;
+  const run = async () => {
+    const ctrl = new AbortController(); local._up = { p: 0, st: 'up', ctrl }; local._failed = false; emit('rerender', local.id);
+    try {
+      if (!prep) {
+        let blob = f, pv = null; const media = { name: f.name, mime: f.type };
+        if (kind === 'image') { const r = await compressImage(f, hd ? 2560 : 1600, hd ? 0.85 : 0.72); blob = r.blob; pv = r.pv; Object.assign(media, { w: r.w, h: r.h, thumb: r.thumb, mime: blob.type }); if (blob.size > LIMITS.image) throw new Error('Imagen demasiado grande');
+          local._localUrl = URL.createObjectURL(blob); local._localPv = pv ? URL.createObjectURL(pv) : local._localUrl; }
+        else if (kind === 'video') { const v = await videoInfo(f); pv = v.pv || null; Object.assign(media, { w: v.w, h: v.h, dur: v.dur, thumb: v.poster ? await shrinkDataUrl(v.poster) : v.thumb }); if (pv) local._localPv = URL.createObjectURL(pv); }
+        else if (kind === 'gif') { const r = await compressImage(f, 64, 0.5); Object.assign(media, { w: r.w * 10, h: r.h * 10, thumb: r.thumb }); const b = await createImageBitmap(f).catch(() => null); if (b) { media.w = b.width; media.h = b.height; } local._localUrl = URL.createObjectURL(f); }
+        else if (kind === 'audio') { media.dur = await audioDuration(f); }
+        prep = { blob, pv, media };
+        Object.assign(local.media, media); emit('rerender', local.id);
+      }
+      const { blob, pv, media } = prep;
+      const tot = blob.size + (pv?.size || 0); let a = 0, b = 0; const tick = () => setUpProgress(local, (a * blob.size + b * (pv?.size || 0)) / tot);
+      const [up, upv] = await Promise.all([
+        uploadXHR(chatId, blob, f.name, { signal: ctrl.signal, onprogress: x => { a = x; tick(); } }),
+        pv ? uploadXHR(chatId, pv, 'pv.webp', { signal: ctrl.signal, onprogress: x => { b = x; tick(); } }) : null]);
+      const full = { ...media, ...up };
+      if (upv) { full.pv = upv.path; full.pv_size = upv.size; }
+      local._up = { p: 1, st: 'send' };
+      return await sendMessage(chatId, { kind, body: caption || null, media: full, view_once: local.view_once, reply_to: replyTo, local });
+    } catch (e) {
+      if (e.name === 'AbortError') { const arr = S.msgs.get(chatId) || []; const k = arr.indexOf(local); if (k >= 0) arr.splice(k, 1); emit('msgs', chatId); return null; }
+      local._failed = true; local._up = { p: 0, st: 'err', err: e.message }; emit('rerender', local.id); throw e;
+    }
+  };
+  local._retry = () => enqueue(run).catch(e => toast(e.message));
+  local._cancel = () => { if (local._up?.ctrl) local._up.ctrl.abort(); else { local._up = { ...local._up, ctrl: { abort() {} } }; const arr = S.msgs.get(chatId) || []; const k = arr.indexOf(local); if (k >= 0) arr.splice(k, 1); emit('msgs', chatId); local._dead = true; } };
+  return enqueue(() => local._dead ? Promise.resolve(null) : run());
 }
 async function shrinkDataUrl(d, max = 160, q = 0.55) { const img = new Image(); img.src = d; await img.decode(); const c = document.createElement('canvas'); const s = Math.min(1, max / Math.max(img.width, img.height)); c.width = img.width * s; c.height = img.height * s; c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', q); }
 

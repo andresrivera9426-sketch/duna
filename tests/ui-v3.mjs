@@ -43,7 +43,7 @@ await p.evaluate(() => { history.back(); }); await sleep(800);
 const direct = await p.evaluate(() => [...window.__duna.S.chats.values()].find(c => c.type === 'direct')?.id);
 await p.evaluate(id => { location.hash = '#/c/' + id; }, direct); await sleep(2000);
 await p.tap('#msg-input'); await p.keyboard.type('ola como estas');
-await p.tap('.comp-box .ia-btn'); await sleep(400);
+await p.tap('.conv-head .ia-head'); await sleep(400);
 ok(await p.evaluate(() => [...document.querySelectorAll('.menu button, [role=menu] button')].some(b => /Corregir/.test(b.innerText))), 'Redactor: menú IA con "Corregir ortografía"');
 await p.keyboard.press('Escape');
 ok(!errs.length, 'Sin errores de JavaScript ' + errs.join(' | '));

@@ -73,7 +73,7 @@ await pa.waitForFunction(() => { const x = document.querySelector('.tr-block .tx
 t = await pa.evaluate(() => document.querySelector('.tr-block')?.innerText || '');
 ok('Traducir un mensaje (inline)', /s[áa]bado/i.test(t), t);
 // 5) Sugerir respuestas
-await pa.click('.comp-box .ia-btn');
+await pa.click('.conv-head .ia-head'); await sleep(300); await pa.evaluate(() => [...document.querySelectorAll('.ctx-item')].find(b => /Sugerir respuestas/.test(b.innerText))?.click());
 await pa.waitForSelector('.ia-sug', { timeout: 30000 }).catch(() => {});
 t = await pa.evaluate(() => [...document.querySelectorAll('.ia-sug')].map(x => x.innerText));
 ok('Sugerir respuestas (chips)', t.length >= 2, JSON.stringify(t));

@@ -4,7 +4,7 @@ import { S, on, emit, chatTitle, chatPeer, loadMessages, loadChatExtras, markRea
 import { bubble, msgSig, quoteBlock, player } from './bubbles.js';
 import { chatAvatar, avatar, ticks } from '../../shared/people.js';
 import { renderSide, showEmptyPane, muteMenu } from '../../app/main.js';
-import { composer, setReply, setEdit } from './composer.js';
+import { composer, setReply, setEdit, iaMenu, askInChat } from './composer.js';
 const _m8346 = () => import('./info.js');
 const openInfo = (...a) => _m8346().then(m => m.openInfo(...a));
 const _m5365 = () => import('../calls/calls.js');
@@ -108,7 +108,7 @@ export function renderHead() {
     h('div', { class: 'acts' },
       c.type !== 'channel' && c.other_id !== undefined && (c.type !== 'direct' || c.other_id) ? btn('video', 'Videollamada', () => startCall(c.id, 'video')) : null,
       c.type !== 'channel' && (c.type !== 'direct' || c.other_id) ? btn('call', 'Llamada de voz', () => startCall(c.id, 'audio')) : null,
-      btn('search', 'Buscar en el chat', () => openSearch()),
+      c.type !== 'channel' || ['owner', 'admin'].includes(c.my_role) ? (() => { const b = btn('sparkle', 'IA DUNA', e => iaMenu(c, e.currentTarget)); b.classList.add('ia-head'); return b; })() : null,
       btn('more', 'Más opciones', e => chatMenu(c, e.currentTarget))));
 }
 function chatMenu(c, anchor) {
@@ -264,6 +264,7 @@ export function msgAction(m, anchor, direct) {
   if (direct === 'reply') return m.deleted_for_all || m._pending ? null : setReply(m);
   if (direct === 'react') return reactPicker(m, anchor);
   if (direct === 'reactions') return reactionsSheet(m);
+  if (direct === 'retry' && m._retry) return m._retry();
   if (direct === 'retry') { const arr = S.msgs.get(m.chat_id); S.msgs.set(m.chat_id, arr.filter(x => x !== m)); return sendMessage(m.chat_id, m).catch(e => toast(e.message)); }
   if (m._pending) return;
   const canPin = c.type === 'direct' || !c.only_admins_edit || ['owner', 'admin'].includes(c.my_role);
@@ -274,6 +275,7 @@ export function msgAction(m, anchor, direct) {
     !m.deleted_for_all ? { icon: 'smile', label: 'Reaccionar', action: () => reactPicker(m, anchor) } : null,
     !m.deleted_for_all && (!c.only_admins_send || ['owner', 'admin'].includes(c.my_role)) ? { icon: 'reply', label: 'Responder', action: () => setReply(m) } : null,
     m.body && !m.deleted_for_all ? { icon: 'copy', label: 'Copiar', action: () => copyText(m.meta?.ai ? iaBody(m) : m.body) } : null,
+    m.body && !m.deleted_for_all && !m._err && m.kind === 'text' && !m.meta?.ai ? { icon: 'sparkle', label: 'Preguntar a IA DUNA', action: () => askInChat(m) } : null,
     m.body && !m.deleted_for_all && !m._err ? (S.tr?.has(m.id) ? { icon: 'globe', label: 'Ocultar traducción', action: () => { S.tr.delete(m.id); emit('rerender'); } } : { icon: 'globe', label: 'Traducir con IA DUNA', action: () => iaTranslate(m) }) : null,
     m.kind === 'voice' && !m.deleted_for_all ? (S.tr?.has(m.id) ? { icon: 'sparkle', label: 'Ocultar transcripción', action: () => { S.tr.delete(m.id); emit('rerender'); } } : { icon: 'sparkle', label: 'Transcribir con IA DUNA', action: () => iaTranscribe(m) }) : null,
     m.kind === 'image' && !m.deleted_for_all ? { icon: 'sparkle', label: 'Preguntar a IA DUNA sobre la foto', action: () => iaAskImage(m) } : null,

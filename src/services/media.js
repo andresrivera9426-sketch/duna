@@ -1,4 +1,4 @@
-import { sb } from './sb.js';
+import { sb, SB_URL, SB_KEY } from './sb.js';
 import { S, keyFor, isE2E } from './state.js';
 import { encBytes, decBytes } from './crypto.js';
 
@@ -18,7 +18,14 @@ export async function compressImage(file, max = 1600, q = 0.72) {
   let blob = await canvasBlob(c, 'image/webp', q);
   if (!blob || blob.type !== 'image/webp') blob = await canvasBlob(c, 'image/jpeg', q);
   if (blob.size > file.size && /image\/(jpeg|webp)/.test(file.type) && sc === 1) blob = file;
-  return { blob, w, h, thumb: tinyThumb(c) };
+  return { blob, w, h, thumb: tinyThumb(c), pv: await previewBlob(c) };
+}
+// Vista previa para la burbuja del chat (máx. 480 px, ~15-30 KB): la foto completa solo se baja al abrir el visor
+export async function previewBlob(src, max = 480, q = 0.6) {
+  const w0 = src.width || src.videoWidth, h0 = src.height || src.videoHeight, sc = Math.min(1, max / Math.max(w0, h0));
+  const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w0 * sc)); c.height = Math.max(1, Math.round(h0 * sc)); c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
+  let b = await canvasBlob(c, 'image/webp', q); if (!b || b.type !== 'image/webp') b = await canvasBlob(c, 'image/jpeg', q);
+  return b;
 }
 export function tinyThumb(src) {
   const t = document.createElement('canvas'), w = src.width || src.videoWidth, h = src.height || src.videoHeight, s = 24 / Math.max(w, h);
@@ -35,7 +42,7 @@ export function videoInfo(file) {
     v.onseeked = () => {
       const c = document.createElement('canvas'), s = Math.min(1, 480 / Math.max(v.videoWidth, v.videoHeight));
       c.width = Math.max(1, v.videoWidth * s); c.height = Math.max(1, v.videoHeight * s); c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
-      done({ w: v.videoWidth, h: v.videoHeight, dur: v.duration, thumb: tinyThumb(c), poster: c.toDataURL('image/jpeg', 0.6) });
+      previewBlob(c).then(pv => done({ w: v.videoWidth, h: v.videoHeight, dur: v.duration, thumb: tinyThumb(c), poster: c.toDataURL('image/jpeg', 0.6), pv }));
     };
     v.onerror = () => done({ w: 0, h: 0, dur: 0 });
     setTimeout(() => done({ w: v.videoWidth || 0, h: v.videoHeight || 0, dur: v.duration || 0 }), 6000);
@@ -59,22 +66,79 @@ export async function uploadToChat(chatId, blob, name) {
   if (error) throw new Error(error.message.includes('exceeded') || error.message.includes('size') ? 'El archivo supera el límite permitido' : error.message);
   return { path, size: blob.size, mime: (blob.type || 'application/octet-stream').split(';')[0] };
 }
+// ===== Subida con progreso, cancelación y reintento (XHR directo a Storage; el cifrado E2E va antes) =====
+export async function uploadXHR(chatId, blob, name, { onprogress, signal } = {}) {
+  const chat = S.chats.get(chatId), e2e = isE2E(chat);
+  let body = blob, contentType = blob.type || 'application/octet-stream';
+  if (e2e) { const key = await keyFor(chatId); if (!key) throw new Error('Sin clave de cifrado'); body = new Blob([await encBytes(key, await blob.arrayBuffer())], { type: 'application/octet-stream' }); contentType = 'application/octet-stream'; }
+  const path = `${chatId}/${S.user.id}/${crypto.randomUUID()}.${e2e ? 'enc' : ext(blob.type, name)}`;
+  const { data: { session } } = await sb.auth.getSession(); if (!session) throw new Error('Sesión vencida');
+  await new Promise((res, rej) => {
+    const x = new XMLHttpRequest();
+    x.open('POST', `${SB_URL}/storage/v1/object/media/${path}`);
+    x.setRequestHeader('authorization', 'Bearer ' + session.access_token); x.setRequestHeader('apikey', SB_KEY);
+    x.setRequestHeader('x-upsert', 'false'); x.setRequestHeader('cache-control', 'max-age=31536000'); x.setRequestHeader('content-type', contentType);
+    x.upload.onprogress = e => e.lengthComputable && onprogress?.(e.loaded / e.total);
+    x.onload = () => x.status < 300 ? res() : rej(new Error(/exceed|size|413/.test(x.responseText + x.status) ? 'El archivo supera el límite permitido' : 'Error al subir (' + x.status + ')'));
+    x.onerror = () => rej(new Error('Sin conexión'));
+    x.onabort = () => rej(Object.assign(new Error('Cancelado'), { name: 'AbortError' }));
+    signal?.addEventListener('abort', () => x.abort(), { once: true });
+    x.send(body);
+  });
+  cachePut(path, body); // quien sube ya tiene el archivo: abrirlo después no lo vuelve a bajar
+  return { path, size: blob.size, mime: (blob.type || 'application/octet-stream').split(';')[0] };
+}
+
+// ===== Caché local de multimedia (Cache Storage: web y app nativa; los archivos de chat no cambian nunca) =====
+const CACHE = 'duna-media-v1', CKEY = p => 'https://cache.duna.local/' + p, MAXN = 600;
+async function cacheGet(path) { try { const r = await (await caches.open(CACHE)).match(CKEY(path)); return r ? await r.blob() : null; } catch { return null; } }
+let trimT;
+async function cachePut(path, blob) {
+  try { const c = await caches.open(CACHE); await c.put(CKEY(path), new Response(blob, { headers: { 'content-type': blob.type || 'application/octet-stream' } }));
+    clearTimeout(trimT); trimT = setTimeout(async () => { const ks = await c.keys(); for (const k of ks.slice(0, Math.max(0, ks.length - MAXN))) await c.delete(k); }, 4000); } catch {}
+}
+// URLs firmadas pedidas en lote (una sola petición para todas las burbujas visibles)
+let signQ = new Map(), signT = null;
+function signedUrl(path) {
+  return new Promise((res, rej) => { if (!signQ.has(path)) signQ.set(path, []); signQ.get(path).push([res, rej]); clearTimeout(signT); signT = setTimeout(flushSign, 12); });
+}
+async function flushSign() {
+  const q = signQ; signQ = new Map(); const paths = [...q.keys()];
+  const { data, error } = await sb.storage.from('media').createSignedUrls(paths, 6 * 3600);
+  for (const p of paths) { const d = data?.find(x => x.path === p); for (const [res, rej] of q.get(p)) d?.signedUrl ? res(d.signedUrl) : rej(error || new Error(d?.error || 'No disponible')); }
+}
+// Descarga con progreso (onp 0..1)
+async function fetchBlob(url, headers, onp) {
+  const r = await fetch(url, { headers }); if (!r.ok) throw new Error('HTTP ' + r.status);
+  const total = +r.headers.get('content-length') || 0;
+  if (!onp || !total || !r.body) return r.blob();
+  const rd = r.body.getReader(), parts = []; let got = 0;
+  for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; onp(got / total); }
+  return new Blob(parts, { type: r.headers.get('content-type') || '' });
+}
+async function rawBlob(path, e2e, onp) {
+  let b = await cacheGet(path); if (b) return b;
+  if (e2e) { const { data: { session } } = await sb.auth.getSession(); b = await fetchBlob(`${SB_URL}/storage/v1/object/authenticated/media/${path}`, { authorization: 'Bearer ' + session?.access_token, apikey: SB_KEY }, onp); }
+  else b = await fetchBlob(await signedUrl(path), {}, onp);
+  if (b.size < 20e6) cachePut(path, b);
+  return b;
+}
 const urlCache = new Map();
-export async function mediaUrl(m) {
-  if (!m?.media?.path) return null;
+/** URL lista para mostrar. v = 'pv' (vista previa liviana de la burbuja) o 'full'. Los videos sin cifrar se transmiten (no se descargan enteros). */
+export async function mediaUrl(m, v = 'full', onp) {
+  const md = m?.media; if (!md) return null;
+  if (v === 'pv' && m._localPv) return m._localPv;
   if (m._localUrl) return m._localUrl;
-  const k = m.media.path; if (urlCache.has(k)) return urlCache.get(k);
+  const path = v === 'pv' ? md.pv : md.path; if (!path) return null;
+  if (urlCache.has(path)) return urlCache.get(path);
   const p = (async () => {
-    if (m.media.e2e) {
-      const key = await keyFor(m.chat_id); if (!key) throw new Error('Sin clave');
-      const { data, error } = await sb.storage.from('media').download(k); if (error) throw error;
-      const plain = await decBytes(key, await data.arrayBuffer());
-      return URL.createObjectURL(new Blob([plain], { type: m.media.mime || 'application/octet-stream' }));
-    }
-    const { data, error } = await sb.storage.from('media').createSignedUrl(k, 3600 * 6); if (error) throw error;
-    return data.signedUrl;
+    if (!md.e2e && v === 'full' && m.kind === 'video') return signedUrl(path);
+    const b = await rawBlob(path, md.e2e, onp);
+    if (!md.e2e) return URL.createObjectURL(b);
+    const key = await keyFor(m.chat_id); if (!key) throw new Error('Sin clave');
+    return URL.createObjectURL(new Blob([await decBytes(key, await b.arrayBuffer())], { type: v === 'pv' ? 'image/webp' : md.mime || 'application/octet-stream' }));
   })();
-  urlCache.set(k, p); p.catch(() => urlCache.delete(k));
+  urlCache.set(path, p); p.catch(() => urlCache.delete(path));
   return p;
 }
 export async function mediaBlob(m) { const u = await mediaUrl(m); return (await fetch(u)).blob(); }
