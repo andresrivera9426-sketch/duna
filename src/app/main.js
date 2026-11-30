@@ -18,7 +18,7 @@ export { avatar, chatAvatar, ticks, beep };
 // Carga diferida: cada sección/mini-app se descarga solo cuando se usa (code splitting)
 const lazy = (load, name) => (...a) => load().then(m => m[name](...a));
 const L = { newchat: () => import('../features/chats/newchat.js'), stories: () => import('../features/discover/stories.js'), communities: () => import('../features/discover/communities.js'),
-  calls: () => import('../features/calls/calls.js'), settings: () => import('../features/settings/settings.js'), ia: () => import('../features/ia/ia.js'), native: () => import('../services/native.js') };
+  calls: () => import('../features/calls/calls.js'), settings: () => import('../features/settings/settings.js'), ia: () => import('../features/ia/ia.js'), native: () => import('../services/native.js'), ota: () => import('../services/ota.js') };
 const newChatSheet = lazy(L.newchat, 'newChatSheet'), newGroupSheet = lazy(L.newchat, 'newGroupSheet'), openInvite = lazy(L.newchat, 'openInvite'), openUserLink = lazy(L.newchat, 'openUserLink');
 const renderUpdates = lazy(L.stories, 'renderUpdates'), onStoryInsert = lazy(L.stories, 'onStoryInsert'), renderCommunities = lazy(L.communities, 'renderCommunities');
 const renderCalls = lazy(L.calls, 'renderCalls'), onCallEvent = lazy(L.calls, 'onCallEvent'), initCalls = lazy(L.calls, 'initCalls');
@@ -367,6 +367,8 @@ function notify(c, m, open) {
 
 // ===== Arranque =====
 async function boot() {
+  // App nativa: si ya hay una versión web nueva descargada y verificada, se activa antes de pintar (la pantalla de inicio cubre la recarga)
+  if (isNative() && localStorage.getItem('duna.ota.ready') && await L.ota().then(m => m.applyPendingAtLaunch()).catch(() => false)) return;
   nativeEarly();
   applyTheme();
   interceptLinks();
@@ -385,10 +387,21 @@ async function boot() {
 function showAuth() {
   document.body.innerHTML = '';
   document.body.append(authScreen(() => start()));
+  otaGo();
+}
+// Actualizaciones web de la APK: confirma que este código arrancó (si no, el plugin vuelve a la versión anterior) y busca novedades
+function otaGo() {
+  if (!isNative() || S._ota) return; S._ota = 1;
+  L.ota().then(m => m.otaReady({ toast: t => toast(t, 3000), apkNotice })).catch(e => console.warn('ota', e));
+}
+function apkNotice(apk) {
+  const k = 'duna.apk.notice.' + apk.version; if (Date.now() - (+localStorage.getItem(k) || 0) < 864e5) return; localStorage.setItem(k, Date.now());
+  toast(h('span', null, `Hay una versión nueva de la app DUNA (${apk.version}) para instalar. `, h('button', { class: 'txt-btn', onclick: () => location.assign(apk.url) }, 'Descargar')), 12000);
 }
 async function start() {
   document.body.innerHTML = '<div class="splash">' + '<div class="splash-logo"></div><p>Cargando tus chats…</p></div>';
   $('.splash-logo').append(logo(84));
+  otaGo();
   // Pinta al instante con la copia local (como WhatsApp) y actualiza en segundo plano; si no hay copia, espera una sola llamada.
   let cached = null, fresh = null;
   try {

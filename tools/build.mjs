@@ -23,3 +23,4 @@ fs.writeFileSync(out + '/.nojekyll', '');
 fs.writeFileSync(out + '/404.html', fs.readFileSync(out + '/index.html'));
 const chunks = fs.readdirSync(out + '/c'); const tot = chunks.reduce((a, f) => a + fs.statSync(out + '/c/' + f).size, 0);
 console.log('build', V, 'app.js', (fs.statSync(out + '/app.js').size / 1024).toFixed(1) + ' KB', '·', chunks.length, 'trozos diferidos', (tot / 1024).toFixed(1) + ' KB');
+if (!process.env.DUNA_NO_OTA) await import('./ota.mjs'); // bundle + manifiesto para que la APK se actualice sola

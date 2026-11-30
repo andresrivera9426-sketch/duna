@@ -25,6 +25,8 @@ Object.defineProperty(window.__duna = window.__duna || {}, 'call', { get: () => 
 window.__duna = window.__duna || {}; const LOG = window.__duna.callLog = []; const log = (...a) => { LOG.push(a.map(x => typeof x === 'string' ? x : JSON.stringify(x)).join(' ').slice(0, 200)); if (LOG.length > 200) LOG.shift(); }; Object.defineProperty(window.__duna, 'call', { get: () => active, configurable: true });
 
 export function initCalls() { checkRinging(); }
+/** Hay una llamada en curso o sonando (no se debe recargar la app). */
+export const inCall = () => !!(active || incoming);
 /** Al abrir/volver a la app (p. ej. desde la notificación de llamada): si hay una llamada sonando que no vimos por Realtime, se muestra. */
 export async function checkRinging() {
   if (active || incoming || !S.user) return;

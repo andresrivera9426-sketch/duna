@@ -30,7 +30,19 @@ export function openSettings(section) {
       row('broadcast', 'Listas de difusión', 'Un mensaje para varias personas', () => import('../chats/extras.js').then(x => x.broadcastSheet())),
       row('device', 'Dispositivos vinculados', 'Usa DUNA en varios dispositivos', devicesSheet),
       row('info', 'Ayuda y acerca de', null, aboutSheet)),
-    h('div', { class: 'info-sec' }, h('button', { class: 'info-row danger', id: 'logout-btn', onclick: () => logout() }, icon('logout', 20), 'Cerrar sesión'))), { wide: true });
+    h('div', { class: 'info-sec' }, h('button', { class: 'info-row danger', id: 'logout-btn', onclick: () => logout() }, icon('logout', 20), 'Cerrar sesión')),
+    versionLine()), { wide: true });
+}
+/* global __DUNA_V__ */
+// Versión visible (número de build web) y, en la app Android, versión nativa + buscar actualizaciones del código web
+function versionLine() {
+  const p = h('p', { class: 'fine app-ver', id: 'app-ver', style: { textAlign: 'center', padding: '8px 16px 16px' } }, 'DUNA · build ' + __DUNA_V__);
+  if (document.documentElement.classList.contains('native')) import('../../services/ota.js').then(async o => {
+    const i = await o.otaInfo();
+    const st = h('span', null), b = h('button', { class: 'txt-btn', id: 'ota-check', onclick: async () => { st.textContent = ' · buscando…'; const r = await o.check({}, true); st.textContent = ' · ' + ({ 'al día': 'estás al día', descargada: 'actualización lista: se aplica al volver a abrir DUNA', lista: 'actualización lista: se aplica al volver a abrir DUNA', offline: 'sin conexión', 'requiere apk': 'hay una APK nueva para instalar' })[r] || r; } }, 'Buscar actualizaciones');
+    p.append(h('br'), `App ${i.native || ''}${i.build ? ' (' + i.build + ')' : ''} · ${i.bundle === 'builtin' ? 'código incluido en la APK' : 'actualizada en línea'} · `, b, st);
+  }).catch(() => {});
+  return p;
 }
 function profileSheet() {
   let s;
