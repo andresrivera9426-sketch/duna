@@ -1,14 +1,14 @@
 {
   "app": "co.duna.app",
-  "version": "202611302139",
-  "url": "https://andresrivera9426-sketch.github.io/duna/ota/duna-202611302139.zip",
-  "checksum": "f73d0d3eaf9705df6ff2a173fad92cf783717003cd7b2643c01259f3e732dab4",
-  "size": 356618,
-  "files": 78,
+  "version": "202611302345",
+  "url": "https://andresrivera9426-sketch.github.io/duna/ota/duna-202611302345.zip",
+  "checksum": "c358adb4af613b63975f52213be123f95849cbfabff831344e9c0e04d826e344",
+  "size": 925002,
+  "files": 82,
   "minNative": 10,
   "apk": {
     "version": "1.0.9",
     "url": "https://drive.usercontent.google.com/download?id=1IaPkszRWNqF6QP1EvbmHii9eEDq7chCA&export=download&confirm=t"
   },
-  "date": "2026-11-30T21:39:37.938Z"
+  "date": "2026-11-30T23:45:00.991Z"
 }

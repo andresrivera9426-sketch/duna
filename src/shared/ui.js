@@ -110,7 +110,7 @@ export function icon(name, size = 22, cls = '') {
 }
 export const btn = (ic, label, onclick, cls = 'icon-btn') => h('button', { class: cls, type: 'button', title: label, 'aria-label': label, onclick }, icon(ic));
 
-export const LOGO = `<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><linearGradient id="dg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3B2FD6"/><stop offset=".55" stop-color="#7A3FD8"/><stop offset="1" stop-color="#E2552F"/></linearGradient></defs><path d="M32 4C16.5 4 4 15.4 4 29.5c0 7.3 3.4 13.9 8.8 18.5L10 60l13.2-6.6c2.8.7 5.8 1.1 8.8 1.1 15.5 0 28-11.4 28-25.5S47.5 4 32 4z" fill="url(#dg)"/><circle cx="43" cy="20" r="5.2" fill="#FFE7A8"/><path d="M12 38c6-7 12-9 18-6s10 4 16-1c3-2.5 5.5-3 8-2.5-1.5 9-9 16-20 17.5-9 1.2-17.4-2.2-22-8z" fill="#fff" opacity=".95"/><path d="M15 33c5-5 10-6 15-3.5" stroke="#fff" stroke-width="3" stroke-linecap="round" fill="none" opacity=".6"/></svg>`;
+export const LOGO = `<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><linearGradient id="dg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0E7C73"/><stop offset=".55" stop-color="#7A3FD8"/><stop offset="1" stop-color="#E2552F"/></linearGradient></defs><path d="M32 4C16.5 4 4 15.4 4 29.5c0 7.3 3.4 13.9 8.8 18.5L10 60l13.2-6.6c2.8.7 5.8 1.1 8.8 1.1 15.5 0 28-11.4 28-25.5S47.5 4 32 4z" fill="url(#dg)"/><circle cx="43" cy="20" r="5.2" fill="#FFE7A8"/><path d="M12 38c6-7 12-9 18-6s10 4 16-1c3-2.5 5.5-3 8-2.5-1.5 9-9 16-20 17.5-9 1.2-17.4-2.2-22-8z" fill="#fff" opacity=".95"/><path d="M15 33c5-5 10-6 15-3.5" stroke="#fff" stroke-width="3" stroke-linecap="round" fill="none" opacity=".6"/></svg>`;
 let logoN = 0;
 export const logo = (size = 36) => { const id = 'dg' + (++logoN); return h('span', { class: 'logo', style: { width: size + 'px', height: size + 'px' }, html: LOGO.replace('id="dg"', `id="${id}"`).replace('url(#dg)', `url(#${id})`) }); };
 
@@ -193,7 +193,9 @@ export function fmtLastSeen(d) {
 export const fmtDur = s => { s = Math.max(0, Math.round(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 export const fmtSize = b => b < 1024 ? b + ' B' : b < 1048576 ? (b / 1024).toFixed(0) + ' KB' : (b / 1048576).toFixed(1) + ' MB';
 export function initials(name) { return (name || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase(); }
-export function hue(str) { let x = 0; for (const c of String(str)) x = (x * 31 + c.charCodeAt(0)) % 360; return x; }
+// Tonos de avatar equilibrados: petróleo, verdes, azules, arena, coral y rosa (sin dominar el morado)
+const HUES = [172, 186, 200, 150, 212, 28, 14, 38, 350, 160, 195, 8, 228];
+export function hue(str) { let x = 0; for (const c of String(str)) x = (x * 31 + c.charCodeAt(0)) % 9973; return HUES[x % HUES.length]; }
 
 // Texto enriquecido: *negrita* _cursiva_ ~tachado~ `código`, enlaces y menciones
 export function richText(text, mentionNames = {}) {

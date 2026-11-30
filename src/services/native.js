@@ -31,7 +31,7 @@ export function nativeEarly() {
 export function nativeTheme(dark) {
   if (!isNative()) return;
   StatusBar.setStyle({ style: dark ? Style.Dark : Style.Light }).catch(() => {});
-  if (platform() === 'android') StatusBar.setBackgroundColor({ color: dark ? '#0D0C17' : '#F5F1EA' }).catch(() => {});
+  if (platform() === 'android') StatusBar.setBackgroundColor({ color: dark ? '#0F1316' : '#F5F1EA' }).catch(() => {});
 }
 
 /** Se llama al terminar de cargar los chats. hooks: { openChat, closeChat, resync, attachFiles } */

@@ -6,7 +6,7 @@ export function applyTheme() {
   const dark = t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
   document.documentElement.style.fontSize = ({ s: '15px', m: '16px', l: '17.5px' })[S.prefs.font || 'm'];
-  document.querySelector('meta[name=theme-color]')?.setAttribute('content', dark ? '#0D0C17' : '#F5F1EA');
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', dark ? '#0F1316' : '#F5F1EA');
   if (document.documentElement.classList.contains('native')) import('../services/native.js').then(n => n.nativeTheme(dark));
 }
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);

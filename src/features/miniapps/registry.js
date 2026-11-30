@@ -7,7 +7,7 @@ export function registerMiniApp(a) { const i = MINIAPPS.findIndex(x => x.id === 
 registerMiniApp({ id: 'clima', name: 'Clima', desc: 'Pronóstico por horas y 7 días', emoji: '🌤️', color: '#2F80ED', load: () => import('./apps/clima.js') });
 registerMiniApp({ id: 'divisas', name: 'TRM y divisas', desc: 'Dólar oficial y conversor', emoji: '💱', color: '#1E9E6A', load: () => import('./apps/divisas.js') });
 registerMiniApp({ id: 'calc', name: 'Calculadora', desc: 'Rápida, con historial', emoji: '🧮', color: '#5B4BDB', load: () => import('./apps/calc.js') });
-registerMiniApp({ id: 'qr', name: 'QR', desc: 'Escanear y crear códigos', emoji: '🔳', color: '#15132B', load: () => import('./apps/qr.js') });
+registerMiniApp({ id: 'qr', name: 'QR', desc: 'Escanear y crear códigos', emoji: '🔳', color: '#16212A', load: () => import('./apps/qr.js') });
 registerMiniApp({ id: 'notas', name: 'Notas y recordatorios', desc: 'Con aviso a la hora que elijas', emoji: '📝', color: '#E2A12F', load: () => import('./apps/notas.js') });
 registerMiniApp({ id: 'festivos', name: 'Festivos', desc: 'Puentes festivos de Colombia', emoji: '📅', color: '#E2552F', load: () => import('./apps/festivos.js') });
 registerMiniApp({ id: 'saber', name: 'Saber', desc: 'Consulta en Wikipedia', emoji: '📚', color: '#6B7280', load: () => import('./apps/saber.js') });

@@ -8,7 +8,7 @@ import { compressImage, videoInfo, LIMITS } from '../../services/media.js';
 import { openChat } from '../chats/chat.js';
 
 let stories = [];
-const BG = ['#6D4BFF', '#E8467C', '#FF7A45', '#0EA5A4', '#1D1A2E', '#C24BD6', '#2563EB', '#16A34A'];
+const BG = ['#6D4BFF', '#E8467C', '#FF7A45', '#0EA5A4', '#1C2126', '#C24BD6', '#2563EB', '#16A34A'];
 export async function loadStories() {
   const { data, error } = await sb.from('stories').select('*').gt('expires_at', new Date().toISOString()).order('created_at');
   if (error) throw error; stories = data || [];

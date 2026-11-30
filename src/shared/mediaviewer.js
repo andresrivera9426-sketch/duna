@@ -25,7 +25,7 @@ const CSS = `
 .mv-ctl{display:flex;align-items:center;gap:.15rem}
 .mv-ctl[hidden]{display:none}
 .mv-ctl .tm{font-size:.78rem;font-variant-numeric:tabular-nums;min-width:2.6em;text-align:center;opacity:.9}
-.mv-seek{flex:1;min-width:40px;height:28px;accent-color:var(--brand,#7c5cff);touch-action:none}
+.mv-seek{flex:1;min-width:40px;height:28px;accent-color:var(--brand,#0E7C73);touch-action:none}
 .mv-ctl .sp{font-weight:700;font-size:.82rem;width:auto;min-width:42px;padding:0 .3rem;border-radius:14px}
 .mv-big{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:1;width:72px!important;height:72px!important;background:#0008!important;backdrop-filter:blur(4px)}
 .mv-load{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:1;width:64px;height:64px;border-radius:50%;background:conic-gradient(#fff calc(var(--p,0)*1%),#fff3 0);-webkit-mask:radial-gradient(farthest-side,#0000 calc(100% - 5px),#000 0);mask:radial-gradient(farthest-side,#0000 calc(100% - 5px),#000 0)}

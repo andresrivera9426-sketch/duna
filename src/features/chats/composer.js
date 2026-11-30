@@ -9,6 +9,7 @@ import { gifUrl, searchGifs } from '../../shared/gifs.js';
 import { avatar } from '../../shared/people.js';
 import { QUICK_REPLIES, scheduleSheet } from './extras.js';
 import { iaMention, iaAvatar } from '../ia/ia-lite.js';
+import { pdfPages } from '../../shared/doctype.js';
 const _m9922 = () => import('../ia/ia.js');
 const iaConsent = (...a) => _m9922().then(m => m.iaConsent(...a));
 const iaReplyInChat = (...a) => _m9922().then(m => m.iaReplyInChat(...a));
@@ -44,7 +45,7 @@ export function composer(c) {
     if (e.key === 'Escape') { if (editing || reply) { clearExtra(); } }
     if (e.key === 'ArrowUp' && !ta.value) { const last = [...(S.msgs.get(c.id) || [])].reverse().find(m => m.sender_id === S.user.id && m.kind === 'text' && !m.deleted_for_all && Date.now() - new Date(m.created_at) < 15 * 60e3); if (last) { e.preventDefault(); setEdit(last); } }
   });
-  ta.addEventListener('paste', e => { const files = [...(e.clipboardData?.files || [])]; if (files.length) { e.preventDefault(); attachFiles(files); } });
+  ta.addEventListener('paste', e => { const files = [...(e.clipboardData?.files || [])]; if (files.length) { e.preventDefault(); attachFiles(files, null, 'portapapeles'); } });
   const submit = async () => {
     const text = ta.value.trim();
     if (!text) return;
@@ -167,10 +168,10 @@ function attachMenu(c) {
   let s;
   const it = (ic, label, cls, fn) => h('button', { class: 'att-item ' + cls, onclick: () => { s.close(); s.el.remove(); fn(); } }, h('span', { class: 'att-ic' }, icon(ic, 24)), h('span', null, label));
   const items = [
-    it('image', 'Fotos y videos', 'c1', () => pickFiles('image/*,video/*')),
-    it('camera', 'Cámara', 'c2', () => pickFiles('image/*,video/*', true)),
-    it('doc', 'Documento', 'c3', () => pickFiles('*/*', false, 'document')),
-    it('headphones', 'Audio', 'c4', () => pickFiles('audio/*', false, 'audio')),
+    it('image', 'Fotos y videos', 'c1', () => pickFiles('image/*,video/*', false, null, 'galeria')),
+    it('camera', 'Cámara', 'c2', () => pickFiles('image/*,video/*', true, null, 'camara')),
+    it('doc', 'Documento', 'c3', () => pickFiles('*/*', false, 'document', 'documento')),
+    it('headphones', 'Audio', 'c4', () => pickFiles('audio/*', false, 'audio', 'audio')),
     it('location', 'Ubicación', 'c5', () => locationSheet(c)),
     it('user', 'Contacto', 'c6', () => contactSheet(c)),
     c.type !== 'channel' || ['owner', 'admin'].includes(c.my_role) ? it('poll', 'Encuesta', 'c7', () => pollSheet(c)) : null,
@@ -179,15 +180,15 @@ function attachMenu(c) {
   ];
   s = sheet('Compartir', h('div', { class: 'att-grid' }, items));
 }
-function pickFiles(accept, capture, as) {
+function pickFiles(accept, capture, as, src = 'galeria') {
   const inp = h('input', { type: 'file', accept, multiple: !capture, style: { display: 'none' } });
   if (capture) inp.setAttribute('capture', 'environment');
-  inp.onchange = () => { attachFiles([...inp.files], as); inp.remove(); };
+  inp.onchange = () => { attachFiles([...inp.files], as, src); inp.remove(); };
   document.body.append(inp); inp.click();
 }
-export async function attachFiles(files, as) {
+export async function attachFiles(files, as, src = 'otra-app') {
   const c = S.chats.get(S.current); if (!c || !files.length) return;
-  const items = files.slice(0, 10).map(f => ({ file: f, kind: as || (f.type === 'image/gif' ? 'gif' : f.type.startsWith('image/') ? 'image' : f.type.startsWith('video/') ? 'video' : f.type.startsWith('audio/') ? 'audio' : 'document') }));
+  const items = files.slice(0, 10).map(f => ({ src, file: f, kind: as || (f.type === 'image/gif' ? 'gif' : f.type.startsWith('image/') ? 'image' : f.type.startsWith('video/') ? 'video' : f.type.startsWith('audio/') ? 'audio' : 'document') }));
   for (const it of items) { if (it.file.size > (LIMITS[it.kind] || LIMITS.document) && it.kind !== 'image') { toast(`“${it.file.name}” supera ${fmtSize(LIMITS[it.kind] || LIMITS.document)}`); return; } }
   const visual = items.every(i => ['image', 'video', 'gif'].includes(i.kind));
   let s; const cap = h('textarea', { rows: 2, placeholder: 'Añade un comentario…', maxlength: 2000 });
@@ -240,12 +241,13 @@ export async function sendFile(chatId, it, { caption = '', viewOnce = false, hd 
     const ctrl = new AbortController(); local._up = { p: 0, st: 'up', ctrl }; local._failed = false; emit('rerender', local.id);
     try {
       if (!prep) {
-        let blob = f, pv = null; const media = { name: f.name, mime: f.type };
+        let blob = f, pv = null; const media = { name: f.name, mime: f.type || 'application/octet-stream', src: it.src || null };
         if (kind === 'image') { const r = await compressImage(f, hd ? 2560 : 1600, hd ? 0.85 : 0.72); blob = r.blob; pv = r.pv; Object.assign(media, { w: r.w, h: r.h, thumb: r.thumb, mime: blob.type }); if (blob.size > LIMITS.image) throw new Error('Imagen demasiado grande');
           local._localUrl = URL.createObjectURL(blob); local._localPv = pv ? URL.createObjectURL(pv) : local._localUrl; }
         else if (kind === 'video') { const v = await videoInfo(f); pv = v.pv || null; Object.assign(media, { w: v.w, h: v.h, dur: v.dur, thumb: v.poster ? await shrinkDataUrl(v.poster) : v.thumb }); if (pv) local._localPv = URL.createObjectURL(pv); }
         else if (kind === 'gif') { const r = await compressImage(f, 64, 0.5); Object.assign(media, { w: r.w * 10, h: r.h * 10, thumb: r.thumb }); const b = await createImageBitmap(f).catch(() => null); if (b) { media.w = b.width; media.h = b.height; } local._localUrl = URL.createObjectURL(f); }
         else if (kind === 'audio') { media.dur = await audioDuration(f); }
+        else if (kind === 'document' && /pdf/i.test(f.type + f.name)) { media.pages = await pdfPages(f).catch(() => null); }
         prep = { blob, pv, media };
         Object.assign(local.media, media); emit('rerender', local.id);
       }

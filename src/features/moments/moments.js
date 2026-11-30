@@ -24,7 +24,7 @@ export async function renderMoments(side, head) {
   for (const st of list) {
     const mine = st.user_id === S.user.id, who = mine ? S.me : S.profiles.get(st.user_id);
     let media = null;
-    if (st.kind === 'text') media = h('div', { class: 'mo-text', style: { background: st.style?.bg || '#3B2FD6' } }, st.body);
+    if (st.kind === 'text') media = h('div', { class: 'mo-text', style: { background: st.style?.bg || '#0E7C73' } }, st.body);
     else if (st.kind === 'image') media = h('div', { class: 'mo-img', style: st.media?.thumb ? { backgroundImage: `url(${st.media.thumb})` } : {} }, urls.get(st.media.path) ? h('img', { src: urls.get(st.media.path), alt: st.body || 'Foto', loading: 'lazy', decoding: 'async' }) : null);
     else media = h('div', { class: 'mo-img mo-vid', style: st.media?.thumb ? { backgroundImage: `url(${st.media.thumb})` } : {} }, h('span', { class: 'vd-play' }, icon('play', 26)));
     const like = h('button', { class: 'mo-act', type: 'button', onclick: async e => { e.stopPropagation(); if (mine) return; const { error } = await sb.from('story_views').upsert({ story_id: st.id, viewer_id: S.user.id, reaction: '❤️' }); if (error) return toast(error.message); like.classList.add('on'); toast('Te gusta el momento de ' + nameOf(st.user_id)); } }, '❤️', h('span', null, mine ? 'Tuyo' : 'Me gusta'));

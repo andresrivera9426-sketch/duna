@@ -8,7 +8,7 @@ export function mount(ctx) {
   const draw = () => {
     cx.fillStyle = css.getPropertyValue('--panel2') || '#eee'; cx.fillRect(0, 0, cv.width, cv.height);
     cx.fillStyle = '#E2552F'; cx.beginPath(); cx.arc(food[0] * 20 + 10, food[1] * 20 + 10, 8, 0, 7); cx.fill();
-    snake.forEach((s, i) => { cx.fillStyle = i ? '#3B2FD6' : '#15132B'; cx.beginPath(); cx.roundRect ? cx.roundRect(s[0] * 20 + 1, s[1] * 20 + 1, 18, 18, 6) : cx.rect(s[0] * 20 + 1, s[1] * 20 + 1, 18, 18); cx.fill(); });
+    snake.forEach((s, i) => { cx.fillStyle = i ? '#0E7C73' : '#16212A'; cx.beginPath(); cx.roundRect ? cx.roundRect(s[0] * 20 + 1, s[1] * 20 + 1, 18, 18, 6) : cx.rect(s[0] * 20 + 1, s[1] * 20 + 1, 18, 18); cx.fill(); });
   };
   const step = () => {
     dir = next; const hd = [snake[0][0] + dir[0], snake[0][1] + dir[1]];

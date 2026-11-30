@@ -1,11 +1,12 @@
 import { sb } from '../../services/sb.js';
-import { h, icon, richText, onlyEmoji, fmtTime, fmtDur, fmtSize, toast, esc, download } from '../../shared/ui.js';
+import { h, icon, richText, onlyEmoji, fmtTime, fmtDur, fmtSize, toast, esc, download, hue } from '../../shared/ui.js';
 import { S, nameOf, findMsg, previewText, systemText, emit, loadProfiles } from '../../services/state.js';
 import { mediaUrl, mediaBlob } from '../../services/media.js';
 import { stickerUrl } from '../../shared/stickers.js';
 import { gifUrl } from '../../shared/gifs.js';
 import { avatar, ticks } from '../../shared/people.js';
 import { iaBody } from '../ia/ia-lite.js';
+import { docType, fileName, HOW } from '../../shared/doctype.js';
 
 // ===== Reproductor de audio único (no se interrumpe al redibujar) =====
 export const player = { audio: new Audio(), id: null, rate: 1 };
@@ -154,7 +155,7 @@ function mediaBlock(m) {
   // Los videos nunca se descargan para dibujar la burbuja: play y duración aparecen de una.
   if (isVid) box.append(h('button', { class: 'vplay', 'aria-label': 'Reproducir video', onclick: e => { e.stopPropagation(); if (!m._up || m._up.st === 'send') inlinePlay(m, box); } }, icon('play', 28)), md.dur ? h('span', { class: 'vdur' }, fmtDur(md.dur)) : null);
   if (!isVid || usePv) lazy(box, async () => {
-    try { const url = await mediaUrl(m, usePv ? 'pv' : 'full'); const img = h('img', { src: url, alt: m.body || (isVid ? 'Video' : 'Foto'), decoding: 'async', onload: () => { img.classList.add('in'); box.classList.remove('ph'); } }); box.prepend(img); }
+    try { let url; try { url = await mediaUrl(m, usePv ? 'pv' : 'full'); } catch (e) { if (!usePv || isVid) throw e; url = await mediaUrl(m, 'full'); } const img = h('img', { src: url, alt: m.body || (isVid ? 'Video' : 'Foto'), decoding: 'async', onload: () => { img.classList.add('in'); box.classList.remove('ph'); } }); box.prepend(img); }
     catch { if (!isVid) box.append(h('span', { class: 'merr' }, 'No disponible')); }
   });
   box.onclick = e => { e.stopPropagation(); if (m._up && m._up.st !== 'send') return; if (box._v) { const t = box._v.currentTime; box._v.pause(); openMedia(m, { autoplay: true, startAt: t }); } else openMedia(m, { autoplay: isVid }); };
@@ -179,21 +180,35 @@ function upOverlay(m) {
   return h('div', { class: 'up-ov' }, h('span', { class: 'up-ring' + (m._up?.st === 'prep' || !p ? ' spin' : ''), style: { '--p': p }, dataset: { p: p + '%' } }),
     m._cancel ? h('button', { class: 'up-x', 'aria-label': 'Cancelar envío', onclick: e => { e.stopPropagation(); m._cancel(); } }, icon('x', 18)) : null);
 }
+export function shareHow(m) {
+  const md = m.media || {}; const mine = m.sender_id === S.user.id;
+  return [m.forwarded ? 'Reenviado' : (mine ? 'Enviado por ti' : 'Enviado por ' + nameOf(m.sender_id)), !m.forwarded && HOW[md.src] ? HOW[md.src] : null].filter(Boolean).join(' · ');
+}
+export async function saveDoc(m) {
+  try { toast('Descargando…', 1200); const b = await mediaBlob(m); download(fileName(m.media?.name, m.media?.mime || b.type), b); } catch { toast('No se pudo descargar'); }
+}
+export async function openDocFor(m) {
+  const md = m.media || {}; const v = await import('../../shared/docviewer.js');
+  return v.openDoc({ name: md.name || 'Documento', mime: md.mime, size: md.size, pages: md.pages, sub: shareHow(m), getBlob: () => mediaBlob(m),
+    onDownload: () => saveDoc(m), onForward: () => import('./chat.js').then(c => c.forwardSheet([m])), onPages: n => { md.pages = n; } });
+}
 function docCard(m) {
-  const md = m.media || {}; const ext = (md.name || '').split('.').pop().toUpperCase().slice(0, 4) || 'DOC';
-  return h('button', { class: 'doc', onclick: async e => {
-    e.stopPropagation();
-    try { const u = await mediaUrl(m); const a = h('a', { href: u, download: md.name || 'documento' }); document.body.append(a); a.click(); a.remove(); } catch { toast('No se pudo descargar'); }
-  } }, h('span', { class: 'doc-ic' }, ext), h('span', { class: 'doc-info' }, h('b', null, md.name || 'Documento'), h('small', null, fmtSize(md.size || 0) + ' · ' + (md.mime || ''))), (m._up && m._up.st !== 'send') || (m._failed && m._retry) ? upOverlay(m) : icon('download', 20));
+  const md = m.media || {}; const t = docType(md.mime, md.name); const busy = (m._up && m._up.st !== 'send') || (m._failed && m._retry);
+  return h('div', { class: 'doc doc2', role: 'button', tabindex: 0, 'aria-label': 'Abrir ' + (md.name || 'documento'), onclick: e => { e.stopPropagation(); if (!busy) openDocFor(m); } },
+    h('span', { class: 'doc-ic', style: { '--dc': t.color } }, t.ext),
+    h('span', { class: 'doc-info' }, h('b', null, md.name || 'Documento'),
+      h('small', null, [t.label, md.pages ? md.pages + (md.pages === 1 ? ' página' : ' páginas') : null, fmtSize(md.size || 0)].filter(Boolean).join(' · ')),
+      h('small', { class: 'doc-how' }, shareHow(m))),
+    busy ? upOverlay(m) : h('button', { class: 'doc-dl', 'aria-label': 'Descargar ' + (md.name || 'documento'), onclick: e => { e.stopPropagation(); saveDoc(m); } }, icon('download', 20)));
 }
 
 export function quoteBlock(q, onClick) {
   if (!q) return h('div', { class: 'quote' }, h('small', null, 'Mensaje no disponible'));
   const thumb = q.media?.thumb && ['image', 'video', 'gif'].includes(q.kind) && !q.view_once ? h('img', { src: q.media.thumb, alt: '' }) : q.kind === 'sticker' ? h('img', { src: stickerUrl(q.meta?.id), alt: '' }) : null;
-  return h('div', { class: 'quote', style: { '--h': (q.sender_id ? hueOf(q.sender_id) : 260) }, onclick: e => { e.stopPropagation(); onClick && onClick(q.id); } },
+  return h('div', { class: 'quote', style: { '--h': (q.sender_id ? hueOf(q.sender_id) : 172) }, onclick: e => { e.stopPropagation(); onClick && onClick(q.id); } },
     h('div', null, h('b', null, nameOf(q.sender_id)), h('span', null, previewText(q).slice(0, 160))), thumb);
 }
-const hueOf = id => { let x = 0; for (const c of id) x = (x * 31 + c.charCodeAt(0)) % 360; return x; };
+const hueOf = id => hue(id);
 
 export function msgSig(m) {
   const r = S.reactions.get(m.id); const v = S.votes.get(m.id);
