@@ -48,7 +48,7 @@ async function ctxMsg(p, txt) {
   }
   throw new Error('no abrió el menú del mensaje ' + txt);
 }
-const clickMenu = (p, label) => p.evaluate(l => { const b = [...document.querySelectorAll('.ctx .ctx-item')].find(x => x.innerText.trim() === l); b?.click(); return !!b; }, label);
+const clickMenu = (p, label) => p.evaluate(l => { const b = [...document.querySelectorAll('.ctx .ctx-item, .att-grid .att-item')].find(x => x.innerText.trim() === l); b?.click(); return !!b; }, label);
 const clickText = (p, sel, txt) => p.evaluate((s, t) => { const b = [...document.querySelectorAll(s)].reverse().find(x => x.innerText.trim().includes(t)); b?.click(); return !!b; }, sel, txt);
 async function openChatWith(p, title) {
   await p.evaluate(() => (document.querySelector('.rail-btn[data-tab="chats"]') || document.querySelector('.tab[data-tab="chats"]'))?.click()); await sleep(300);
@@ -66,7 +66,7 @@ async function openSettingsRow(p, label) {
   if (!(await p.$('.sheet .info-row'))) await p.evaluate(() => { document.querySelector('.side-head [aria-label="Menú"]')?.click(); }), await sleep(200), await clickMenu(p, 'Ajustes');
   await p.waitForSelector('.sheet .info-row'); await clickText(p, '.sheet .info-row', label); await sleep(500);
 }
-async function attach(p, label) { await p.evaluate(() => document.querySelector('[aria-label="Adjuntar"]').click()); await p.waitForSelector('.ctx'); return clickMenu(p, label); }
+async function attach(p, label) { await p.evaluate(() => document.querySelector('[aria-label="Adjuntar"]').click()); await p.waitForSelector('.ctx, .att-grid'); return clickMenu(p, label); }
 const ONLY = process.env.ONLY ? new RegExp(process.env.ONLY, 'i') : null; let failN = 0;
 async function step(name, fn) {
   if (ONLY && !ONLY.test(name) && !/Registro|Chat 1:1|Eliminar cuenta|Notificaciones push/.test(name)) return;

@@ -162,7 +162,7 @@ export function openViewer(items, start = 0, opts = {}) {
     nEl.textContent = items.length > 1 ? `${i + 1} / ${items.length}` : '';
     cap.textContent = it.caption || ''; cap.hidden = !it.caption;
     syncCtl(); if (s.v && !s.v.src) syncTime();
-    root.classList.remove('ui-off');
+    root.classList.remove('ui-off'); opts.onshow?.(it);
   }
 
   // ----- Gestos: deslizar (cambiar), arrastrar hacia abajo (cerrar), pellizcar / doble toque (zoom) -----

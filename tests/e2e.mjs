@@ -37,7 +37,7 @@ async function rightClickMsg(p, txt) {
   await p.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { button: 'right' });
   await p.waitForSelector('.ctx');
 }
-const clickMenu = (p, label) => p.evaluate(l => { const b = [...document.querySelectorAll('.ctx .ctx-item')].find(x => x.innerText.trim() === l); b?.click(); return !!b; }, label);
+const clickMenu = (p, label) => p.evaluate(l => { const b = [...document.querySelectorAll('.ctx .ctx-item, .att-grid .att-item')].find(x => x.innerText.trim() === l); b?.click(); return !!b; }, label);
 async function openChatWith(p, title) {
   await p.evaluate(t => [...document.querySelectorAll('.chat-row')].find(r => r.querySelector('.title')?.innerText.trim() === t)?.click(), title);
   await p.waitForSelector('#msg-input', { timeout: 15000 });
@@ -101,7 +101,7 @@ try {
   ok('Eliminar para mí (solo desaparece para B)', goneB && stillA);
   // foto
   const img = OUT + '/foto.png'; await A.screenshot({ path: img });
-  await A.evaluate(() => document.querySelector('[aria-label="Adjuntar"]').click()); await A.waitForSelector('.ctx');
+  await A.evaluate(() => document.querySelector('[aria-label="Adjuntar"]').click()); await A.waitForSelector('.ctx, .att-grid');
   const [fc] = await Promise.all([A.waitForFileChooser(), clickMenu(A, 'Fotos y videos')]); await fc.accept([img]);
   await A.waitForSelector('#att-send'); await A.click('#att-send');
   ok('Foto comprimida y cifrada llega y B la descifra', await B.waitForFunction(() => [...document.querySelectorAll('.mrow:not(.me) .media img.in')].length > 0, { timeout: 30000 }).then(() => true, () => false));
@@ -112,11 +112,11 @@ try {
   const played = await B.evaluate(async () => { document.querySelector('.mrow:not(.me) .aplayer.voice .aplay').click(); await new Promise(r => setTimeout(r, 1500)); const a = [...document.querySelectorAll('.aplayer.voice')].some(e => e.classList.contains('playing')); return a; });
   ok('B reproduce la nota de voz (descifrada)', played);
   // ubicación
-  await A.evaluate(() => document.querySelector('[aria-label="Adjuntar"]').click()); await A.waitForSelector('.ctx'); await clickMenu(A, 'Ubicación');
+  await A.evaluate(() => document.querySelector('[aria-label="Adjuntar"]').click()); await A.waitForSelector('.ctx, .att-grid'); await clickMenu(A, 'Ubicación');
   await A.waitForSelector('.sheet .btn.primary'); await A.click('.sheet .btn.primary');
   ok('Ubicación compartida llega a B', await textIn(B, '.mrow .loc', 'Ubicación', 20000));
   // encuesta
-  await A.evaluate(() => document.querySelector('[aria-label="Adjuntar"]').click()); await A.waitForSelector('.ctx'); await clickMenu(A, 'Encuesta');
+  await A.evaluate(() => document.querySelector('[aria-label="Adjuntar"]').click()); await A.waitForSelector('.ctx, .att-grid'); await clickMenu(A, 'Encuesta');
   await A.waitForSelector('.sheet input'); const ins = await A.$$('.sheet input:not([type=checkbox])');
   await ins[0].type('¿Almorzamos? ' + stamp); await ins[1].type('Sí'); const ins2 = await A.$$('.sheet .poll-opts input'); await ins2[1].type('No');
   await A.evaluate(() => [...document.querySelectorAll('.sheet .btn.primary')].pop().click());

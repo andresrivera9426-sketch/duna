@@ -65,5 +65,10 @@ await p.evaluate(() => { const a = [...document.querySelectorAll('#msgs .media.v
 await p.waitForFunction(() => { const v = document.querySelector('#msgs .vinline'); return v && v.currentTime > 0.2; }, { timeout: 40000 }).catch(() => {});
 ok(await p.evaluate(() => { const v = document.querySelector('#msgs .vinline'); return v && v.currentTime > 0.2; }), 'Video se reproduce dentro de la burbuja');
 ok(!(await p.$('.mv')), 'Reproducir en línea no abre el visor');
+// Menú del mensaje: "Preguntar a IA DUNA"
+await p.evaluate(() => { const b = [...document.querySelectorAll('#msgs .mrow .bubble')].filter(x => x.querySelector('.txt')).pop(); b.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 120, clientY: 300 })); }); await sleep(400);
+const hasIA = await p.evaluate(() => { const b = [...document.querySelectorAll('.ctx-item')].find(x => /Preguntar a IA DUNA/.test(x.innerText)); b?.click(); return !!b; }); await sleep(400);
+ok(hasIA && await p.evaluate(() => /^@IA /.test(document.getElementById('msg-input').value) && !!document.querySelector('#comp-extra .reply-bar')), 'Mantener presionado un mensaje → "Preguntar a IA DUNA" lo cita y prepara @IA');
+ok(!(await p.$('.comp-box .ia-btn')) && !!(await p.$('.conv-head .ia-head')), 'El botón de IA ya no está en el redactor; está en el encabezado');
 ok(!errors.length, 'Sin errores JS ' + errors.join(' | '));
 await br.close(); console.log(fails ? fails + ' FALLO(S)' : 'TODO OK'); process.exit(fails ? 1 : 0);

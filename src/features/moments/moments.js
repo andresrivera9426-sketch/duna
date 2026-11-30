@@ -2,7 +2,7 @@
 // Duran 24 horas y se borran solos (tarea private.purge_expired). Las fotos se comprimen en el teléfono antes de subir;
 // en la base solo queda la ficha mínima (autor, texto, ruta del archivo y vencimiento).
 import { sb } from '../../services/sb.js';
-import { h, icon, btn, toast } from '../../shared/ui.js';
+import { h, icon, btn, toast, download } from '../../shared/ui.js';
 import { S, nameOf } from '../../services/state.js';
 import { avatar } from '../../shared/people.js';
 import { ensureCss, ago, empty, loading } from '../../shared/kit.js';
@@ -30,7 +30,18 @@ export async function renderMoments(side, head) {
     const like = h('button', { class: 'mo-act', type: 'button', onclick: async e => { e.stopPropagation(); if (mine) return; const { error } = await sb.from('story_views').upsert({ story_id: st.id, viewer_id: S.user.id, reaction: '❤️' }); if (error) return toast(error.message); like.classList.add('on'); toast('Te gusta el momento de ' + nameOf(st.user_id)); } }, '❤️', h('span', null, mine ? 'Tuyo' : 'Me gusta'));
     feedEl.append(h('article', { class: 'mo', dataset: { id: st.id } },
       h('header', { class: 'mo-head' }, avatar(who, 38), h('div', { class: 'grow' }, h('b', null, mine ? 'Tú' : nameOf(st.user_id)), h('small', null, `${ago(st.created_at)} · ${left(st.expires_at)}`))),
-      h('div', { class: 'mo-media', onclick: () => viewStories(st.user_id) }, media), st.kind !== 'text' && st.body ? h('p', { class: 'mo-cap' }, st.body) : null,
+      h('div', { class: 'mo-media', onclick: () => st.kind === 'text' ? viewStories(st.user_id) : openMoMedia(list, st, urls) }, media), st.kind !== 'text' && st.body ? h('p', { class: 'mo-cap' }, st.body) : null,
       h('footer', { class: 'mo-acts' }, like, h('button', { class: 'mo-act', type: 'button', onclick: () => viewStories(st.user_id) }, icon(mine ? 'eye1' : 'reply', 18), h('span', null, mine ? 'Ver quién lo vio' : 'Responder')))));
   }
+}
+// Fotos y videos de Momentos en el visor integrado (zoom, deslizar entre momentos, controles de video)
+async function openMoMedia(list, st, urls) {
+  const arr = list.filter(x => ['image', 'video'].includes(x.kind) && x.media?.path);
+  const sign = async path => urls.get(path) || (await sb.storage.from('stories').createSignedUrl(path, 900)).data?.signedUrl;
+  const items = arr.map(x => ({ st: x, kind: x.kind, src: () => sign(x.media.path), poster: x.media?.thumb, title: x.user_id === S.user.id ? 'Tú' : nameOf(x.user_id), sub: ago(x.created_at), caption: x.body || '', dur: x.media?.dur }));
+  const v = await import('../../shared/mediaviewer.js');
+  v.openViewer(items, Math.max(0, arr.indexOf(st)), {
+    onshow: it => { if (it.st.user_id !== S.user.id && !it.st._seen) { it.st._seen = true; sb.from('story_views').upsert({ story_id: it.st.id, viewer_id: S.user.id }, { onConflict: 'story_id,viewer_id', ignoreDuplicates: true }).then(() => {}); } },
+    onDownload: async it => { try { const b = await (await fetch(await sign(it.st.media.path))).blob(); download('duna-momento-' + it.st.id.slice(0, 8) + '.' + ((b.type.split('/')[1] || 'bin').replace('jpeg', 'jpg')), b); } catch { toast('No se pudo descargar'); } },
+  });
 }

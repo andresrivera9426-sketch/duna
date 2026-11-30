@@ -165,7 +165,7 @@ function insertAtCursor(t) { const s = ta.selectionStart ?? ta.value.length; ta.
 // ===== Adjuntos =====
 function attachMenu(c) {
   let s;
-  const it = (ic, label, cls, fn) => h('button', { class: 'att-item ' + cls, onclick: () => { s.close(); fn(); } }, h('span', { class: 'att-ic' }, icon(ic, 24)), h('span', null, label));
+  const it = (ic, label, cls, fn) => h('button', { class: 'att-item ' + cls, onclick: () => { s.close(); s.el.remove(); fn(); } }, h('span', { class: 'att-ic' }, icon(ic, 24)), h('span', null, label));
   const items = [
     it('image', 'Fotos y videos', 'c1', () => pickFiles('image/*,video/*')),
     it('camera', 'Cámara', 'c2', () => pickFiles('image/*,video/*', true)),
