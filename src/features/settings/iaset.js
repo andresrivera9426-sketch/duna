@@ -5,7 +5,7 @@ const get = (k, d = true) => (S.prefs.ia?.[k] ?? d);
 const set = (k, v) => { S.prefs.ia = { ...(S.prefs.ia || {}), [k]: v }; savePrefs(); };
 const sw = (k, label, id, d = true) => h('label', { class: 'switch' }, h('input', { type: 'checkbox', id, checked: get(k, d) !== false, onchange: e => set(k, e.target.checked) }), h('span', null, label));
 export async function iaSettings() {
-  const V = await import('../ia/voz.js'); const P = await import('../ia/predict.js');
+  const V = await import('../ia/voz.js'); const P = await import('../ia/predict.js'); const R = await import('../ia/routine.js');
   const SAMPLE = '¡Hola! Soy IA DUNA. Cuéntame, ¿en qué te ayudo hoy?';
   const voz = V.vozPref();
   const vrow = (v) => h('div', { class: 'voz-row' },
@@ -24,8 +24,20 @@ export async function iaSettings() {
     sw('replies', 'Respuestas sugeridas', 'ia-replies'),
     sw('reminders', 'Detectar recordatorios en los chats ("mañana a las 3")', 'ia-reminders'),
     learned,
-    h('button', { class: 'btn ghost', id: 'ia-forget', onclick: async () => { if (!(await confirmDialog('¿Borrar todo lo que IA DUNA aprendió de tu forma de escribir en este teléfono?', 'Borrar', true))) return; P.forget(); learned.textContent = 'Aprendido en este teléfono: nada todavía.'; toast('Listo: se borró lo aprendido'); } }, '🧹 Borrar lo aprendido'),
+    h('button', { class: 'btn ghost', id: 'ia-forget', onclick: async () => { if (!(await confirmDialog('¿Borrar todo lo que IA DUNA aprendió en este teléfono (tu forma de escribir y tu rutina)?', 'Borrar', true))) return; P.forget(); R.forgetRoutine(); const rl = document.getElementById('ia-routine-line'); if (rl) rl.replaceWith(routineLine(R)); learned.textContent = 'Aprendido en este teléfono: nada todavía.'; toast('Listo: se borró lo aprendido'); } }, '🧹 Borrar lo aprendido'),
+    h('h4', null, '☀️ Tu día'),
+    sw('morning', 'Tarjeta de la mañana: clima, recordatorios de hoy, chats sin leer y titulares', 'ia-morning'),
+    sw('activities', 'Sugerir una actividad según el clima', 'ia-activities'),
+    sw('routine', 'Aprender mi rutina (a qué horas uso DUNA) para proponer el Modo descanso', 'ia-routine'),
+    routineLine(R),
     h('h4', null, '🔒 Privacidad'),
     h('p', { class: 'fine' }, 'La predicción, las respuestas sugeridas y los recordatorios funcionan en tu teléfono: lo que aprende no sale de aquí. Solo cuando tú pides algo a IA DUNA (preguntar, resumir, traducir, escuchar en voz) el texto necesario se envía al servidor de DUNA para responderte, sin guardarse allí. Puedes apagar cada función cuando quieras.')), { wide: true });
   return s;
+}
+
+function routineLine(R) {
+  const L = R.learned(); const sug = R.restSuggestion(L);
+  if (!sug) return h('p', { class: 'fine', id: 'ia-routine-line' }, `Rutina: IA DUNA aún está aprendiendo (${L.days} de 3 días con uso suficiente).`);
+  return h('p', { class: 'fine', id: 'ia-routine-line' }, `Rutina aprendida (${L.days} días): sueles empezar hacia las ${R.fmtMin(L.wake)} y dejar DUNA hacia las ${R.fmtMin(L.sleep)} · `,
+    h('button', { class: 'linkish', id: 'ia-routine-propose', type: 'button', onclick: () => import('./notifdiag.js').then(m => m.quietSheet(sug)) }, `Proponer Modo descanso ${R.fmtMin(sug.start)}–${R.fmtMin(sug.end)}`));
 }

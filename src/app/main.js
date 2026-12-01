@@ -127,6 +127,7 @@ function renderChatsSide(side) {
     h('p', { class: 'hello' }, greet(), S.me?.display_name ? ', ' + S.me.display_name.split(' ')[0] : ''),
     h('div', { class: 'searchbar' }, icon('search', 18), search),
     quickActions(),
+    h('div', { id: 'ia-today' }),
     h('div', { class: 'chips', role: 'tablist' }, ['all:Todos', 'unread:No leídos', 'fav:Favoritos', 'groups:Grupos', 'direct:Personas', ...usedLabels().filter(l => l !== 'Favoritos').map(l => 'lbl=' + l + ':' + l)].map(x => {
       const i = x.lastIndexOf(':'); const k = x.slice(0, i), l = x.slice(i + 1); const n = filterCount(k);
       return h('button', { class: 'chip' + (filter === k ? ' on' : ''), role: 'tab', 'aria-selected': String(filter === k), dataset: { filter: k }, onclick: () => { filter = k; renderSide(); } }, k.startsWith('lbl=') ? icon('tag', 13) : null, l, n ? h('em', { class: 'chip-n' }, n > 99 ? '99+' : n) : null);
@@ -134,7 +135,10 @@ function renderChatsSide(side) {
     listEl,
     h('button', { class: 'fab', id: 'fab-new', title: 'Nuevo chat', 'aria-label': 'Nuevo chat', onclick: () => newChatSheet() }, icon('plus', 26)));
   renderList(listEl);
+  routine();
 }
+// IA DUNA "Tu día": aprende la rutina en el teléfono y muestra la tarjeta de la mañana (se carga en segundo plano)
+function routine() { const go = () => import('../features/ia/routine.js').then(R => { R.track(); return R.mountToday(); }).catch(() => {}); (window.requestIdleCallback || setTimeout)(go, { timeout: 1500 }); }
 function warmChat(e) {
   const id = e.target.closest?.('.chat-row')?.dataset.chat; if (!id || id === IA_ID) return;
   chatMod().catch(() => {});
@@ -437,7 +441,7 @@ async function start() {
   iaInitPreview().catch(() => {});
   heartbeat(); setInterval(heartbeat, 30000);
   setInterval(() => { if (document.visibilityState === 'visible') refreshPresence(); }, 25000);
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { heartbeat(); resync('visible'); import('../features/calls/calls.js').then(m => m.checkRinging()).catch(() => {}); } });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { routine(); heartbeat(); resync('visible'); import('../features/calls/calls.js').then(m => m.checkRinging()).catch(() => {}); } });
   window.addEventListener('online', () => resync('online'));
   window.addEventListener('focus', () => { if (Date.now() - lastSync > 15000) resync('focus'); });
   window.addEventListener('pageshow', e => { if (e.persisted) resync('pageshow'); });
