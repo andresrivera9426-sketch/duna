@@ -5,7 +5,8 @@ import { S, emit } from '../../services/state.js';
 import { kvGet } from '../../services/crypto.js';
 export const IA_ID = 'ia-duna';
 export const IA_PREFIX = '✨ IA DUNA:\n';
-export const iaMention = t => /(^|\s)@ia(?![a-z0-9_.])/i.test(t || '');
+// @IA, @ia, @IA DUNA, @IADUNA, @ia_duna (también tras ¿¡("' o un salto de línea)
+export const iaMention = t => /(^|[\s(¿¡"'])@\s?ia(?:[ _]?duna)?(?![\p{L}\p{N}_.])/iu.test(t || '');
 export const iaBody = m => (m?.body || '').replace(/^✨ IA DUNA:\s*\n?/, '');
 export const SPARK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.1 5.6 5.6 2.1-5.6 2.1L12 17.9l-2.1-5.6-5.6-2.1 5.6-2.1z" fill="#fff"/><path d="M19 15l.9 2.1 2.1.9-2.1.9L19 21l-.9-2.1-2.1-.9 2.1-.9z" fill="#FFE7A8"/></svg>';
 export function iaAvatar(size = 48) {

@@ -68,9 +68,11 @@ export function composer(c) {
     const meta = r ? { rq: { sender_id: r.sender_id, kind: r.kind, body: (r.body || '').slice(0, 200) } } : null;
     const lp = await linkPreview(text);
     const wantIA = iaMention(text) && await iaConsent();
+    if (iaMention(text) && !wantIA) toast('IA DUNA no responderá: primero acepta el uso de IA DUNA.', 5000);
     let sent = null;
     try { sent = await sendMessage(c.id, { kind: 'text', body: text, reply_to: r?.id || null, meta: lp ? { ...(meta || {}), lp } : meta }); } catch (e) { toast('No se envió: ' + e.message); }
-    if (sent && wantIA) iaReplyInChat(c, sent);
+    if (sent && wantIA) iaReplyInChat(c, sent.body ? sent : { ...sent, body: text }).catch(e => toast('IA DUNA no pudo responder: ' + e.message, 8000));
+    else if (!sent && wantIA) toast('Tu mensaje no se envió, así que IA DUNA no respondió. Reintenta el envío.', 6000);
   };
   // El botón Enviar no roba el foco: así el teclado sigue abierto y el chat no "se cierra" al enviar (como en cualquier app de mensajería)
   sendB.addEventListener('pointerdown', e => { if (document.activeElement === ta) e.preventDefault(); });

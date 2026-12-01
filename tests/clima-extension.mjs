@@ -19,7 +19,7 @@ await p.waitForSelector('.ma[data-app="clima"]', { timeout: 20000 });
 ok(/DUNA Clima/.test(await p.$eval('.ma[data-app="clima"]', e => e.textContent)), 'Mosaico «DUNA Clima» en Mini apps');
 await p.screenshot({ path: OUT + 'miniapps.png' });
 await p.evaluate(() => document.querySelector('.ma[data-app="clima"]').click());
-await p.waitForSelector('.reader.rd-app .dc-hero', { timeout: 45000 }).catch(() => {}); await sleep(2500);
+const t0 = Date.now(); await p.waitForFunction(() => document.querySelector('.reader.rd-app .dc-temp') && document.querySelectorAll('.reader.rd-app .dc-d').length && document.querySelector('.dc-int .dc-tag'), { timeout: 60000 }).catch(() => {}); console.log('carga del clima:', Date.now() - t0, 'ms'); await sleep(1000);
 const info = await p.evaluate(() => ({ temp: document.querySelector('.dc-temp')?.textContent, place: document.querySelector('.dc-place b')?.textContent, days: document.querySelectorAll('.dc-d').length, tag: document.querySelector('.dc-int .dc-tag')?.textContent, rem: document.querySelectorAll('[data-a=remind]').length }));
 ok(info.temp && info.days >= 14, `Extensión cargada dentro de DUNA: ${info.place} ${info.temp}, ${info.days} días`);
 ok(info.tag === 'Dentro de DUNA', 'Usa el host de DUNA (no el de la web)');

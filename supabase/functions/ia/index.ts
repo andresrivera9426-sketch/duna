@@ -222,10 +222,10 @@ const textOf = (j: any) => (j?.candidates?.[0]?.content?.parts || []).filter((x:
 async function withTools(models: [string, number][], sys: string, contents: any[], { img = false, max = 1500, temp = 0.7, think = 'medium' } = {}) {
   const srcs: Src[] = []; const out: { image?: any } = {};
   const tools = [{ functionDeclarations: img ? [...DECL_WEB, DECL_IMG] : DECL_WEB }];
-  let used = models;
+  let used = models; let relaxed = false;
   for (let step = 0; step < 5; step++) {
     const last = step === 4;
-    const body: any = { systemInstruction: { parts: [{ text: sys }] }, contents, generationConfig: { maxOutputTokens: max, temperature: temp, thinkingConfig: { thinkingLevel: think } }, safetySettings: SAFETY };
+    const body: any = { systemInstruction: { parts: [{ text: sys }] }, contents, generationConfig: { maxOutputTokens: relaxed ? Math.max(max, 2500) : max, temperature: temp, thinkingConfig: { thinkingLevel: relaxed ? 'low' : think } }, safetySettings: relaxed ? SAFETY_NEWS : SAFETY };
     if (!last) body.tools = tools;
     const { j, model } = await genFallback(used, body);
     used = used.slice(used.findIndex(x => x[0] === model)); // si el modelo grande falló, no se reintenta en las rondas siguientes
@@ -233,7 +233,12 @@ async function withTools(models: [string, number][], sys: string, contents: any[
     const calls = parts.filter((p: any) => p.functionCall);
     if (!calls.length) {
       const text = textOf(j);
-      if (!text) throw new Upstream(422, cand?.finishReason === 'SAFETY' || j?.promptFeedback?.blockReason ? 'safety' : 'empty');
+      if (!text) {
+        // Diagnóstico (sin contenido del usuario) y un reintento: falsos positivos del filtro (p. ej. "tragos") o respuesta vacía por límite de tokens
+        console.error('ia vacío', JSON.stringify({ step, relaxed, model, finish: cand?.finishReason || '', block: j?.promptFeedback?.blockReason || '', ratings: (cand?.safetyRatings || []).filter((r: any) => r.probability && r.probability !== 'NEGLIGIBLE').map((r: any) => r.category + ':' + r.probability) }));
+        if (!relaxed) { relaxed = true; step--; continue; }
+        throw new Upstream(422, cand?.finishReason === 'SAFETY' || j?.promptFeedback?.blockReason ? 'safety' : 'empty');
+      }
       const seen = new Set<string>(); const sources = srcs.filter(s => s.u && !seen.has(s.u) && seen.add(s.u)).slice(0, 5);
       return { text: brand(text), sources, image: out.image, model };
     }
@@ -356,7 +361,7 @@ Deno.serve(async (req) => {
     const st = e instanceof Upstream ? e.status : 0;
     console.error('ia error', mode, st || (e as Error)?.name);
     if (st === 429) return json({ error: 'IA DUNA está muy ocupada. Intenta en un minuto.', limit: 'upstream' }, 429);
-    if (st === 422) return json({ error: (e as Error).message === 'safety' ? 'IA DUNA no puede responder a eso.' : 'IA DUNA no tuvo respuesta. Intenta de nuevo.' }, 422);
+    if (st === 422) return json({ error: (e as Error).message === 'safety' ? 'IA DUNA no puede responder a eso (filtro de seguridad). Prueba a decirlo de otra forma.' : 'IA DUNA no tuvo respuesta esta vez. Intenta de nuevo.' }, 422);
     if (st === 400) return json({ error: 'IA DUNA no pudo procesar ese archivo o mensaje.' }, 400);
     return json({ error: 'IA DUNA no pudo responder. Intenta de nuevo.' }, 502);
   }

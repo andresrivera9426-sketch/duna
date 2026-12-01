@@ -67,16 +67,43 @@ function setTyping(chatId, on) {
   if (on) S.typing.set(chatId, 'IA DUNA está escribiendo…'); else if (S.typing.get(chatId)?.startsWith('IA DUNA')) S.typing.delete(chatId);
   emit('typing'); if (S.current === chatId) import('../chats/chat.js').then(c => c.renderHead());
 }
-export async function iaReplyInChat(c, m) {
+const withTimeout = (pr, ms, msg) => Promise.race([pr, new Promise((_, rej) => setTimeout(() => rej(new Error(msg)), ms))]);
+// Registro local de las últimas menciones (diagnóstico en el teléfono; no sale del dispositivo)
+function logMention(x) { try { const l = JSON.parse(localStorage.getItem('duna-ia-mention-log') || '[]'); l.push({ at: new Date().toISOString(), ...x }); localStorage.setItem('duna-ia-mention-log', JSON.stringify(l.slice(-15))); } catch {} }
+/** Aviso visible en el chat cuando IA DUNA no pudo responder a una mención (con Reintentar): nunca falla en silencio. */
+function showIaFail(c, m, msg, reply) {
+  document.querySelectorAll('.ia-fail').forEach(x => x.remove());
+  if (S.current !== c.id) { toast('IA DUNA no pudo responder en ' + (c.title || 'el chat') + ': ' + msg, 8000); return; }
+  const box = h('div', { class: 'ia-fail', role: 'alert' }, h('span', null, '✨ IA DUNA no pudo responder: ' + msg),
+    h('button', { class: 'btn primary sm', onclick: () => { box.remove(); iaReplyInChat(c, m, { reply }); } }, 'Reintentar'),
+    h('button', { class: 'icon-btn', 'aria-label': 'Cerrar', onclick: () => box.remove() }, '✕'));
+  const comp = document.getElementById('composer'); if (comp?.parentNode) comp.parentNode.insertBefore(box, comp); else toast('IA DUNA no pudo responder: ' + msg, 8000);
+}
+export async function iaReplyInChat(c, m, { reply } = {}) {
   if (busy.has(m.id)) return; busy.add(m.id);
+  document.querySelectorAll('.ia-fail').forEach(x => x.remove());
   setTyping(c.id, true);
+  const t0 = Date.now(); let stage = 'preparar';
   try {
-    const q = m.reply_to ? findMsg(c.id, m.reply_to) : null;
-    const extra = q && (q.media || q.kind === 'image') && ['image', 'voice', 'audio', 'gif'].includes(q.kind) && !q.view_once ? await mediaOf(q).catch(() => ({})) : {};
-    const r = await askIA('mention', { text: m.body, group: c.type !== 'direct', context: chatContext(c.id, 50, m.id), ...extra });
+    let r = reply;
+    if (!r) {
+      const q = m.reply_to ? findMsg(c.id, m.reply_to) : null;
+      stage = 'adjunto';
+      const extra = q && (q.media || q.kind === 'image') && ['image', 'voice', 'audio', 'gif'].includes(q.kind) && !q.view_once ? await withTimeout(mediaOf(q), 15000, 'tiempo').catch(() => ({})) : {};
+      stage = 'servidor';
+      r = await withTimeout(askIA('mention', { text: m.body || '', group: c.type !== 'direct', context: chatContext(c.id, 50, m.id), ...extra }), 60000, 'IA DUNA tardó demasiado. Intenta de nuevo.');
+      if (!String(r?.text || '').trim()) throw new Error('IA DUNA no generó una respuesta para esto. Prueba con otras palabras.');
+    }
+    stage = 'enviar';
     const src = (r.sources || []).slice(0, 3).map(s => `• ${s.u}`).join('\n');
-    await sendMessage(c.id, { kind: 'text', body: IA_PREFIX + r.text + (src ? '\n\n🌐 Fuentes:\n' + src : ''), reply_to: m.id, meta: { ai: 1, rq: { sender_id: m.sender_id, kind: 'text', body: (m.body || '').slice(0, 200) } } });
-  } catch (e) { toast(e.message, 4000); }
+    try { await sendMessage(c.id, { kind: 'text', body: IA_PREFIX + r.text + (src ? '\n\n🌐 Fuentes:\n' + src : ''), reply_to: m.id, meta: { ai: 1, rq: { sender_id: m.sender_id, kind: 'text', body: (m.body || '').slice(0, 200) } } }); }
+    catch (e) { e.reply = r; throw e; }
+    logMention({ ok: true, type: c.type, ms: Date.now() - t0 });
+  } catch (e) {
+    const msg = stage === 'enviar' ? 'respondió, pero no se pudo enviar al chat (' + (e.message || 'error') + ').' : (e.message || 'error desconocido');
+    logMention({ ok: false, type: c.type, stage, ms: Date.now() - t0, err: String(e.message || e).slice(0, 200) });
+    showIaFail(c, m, msg, e.reply);
+  }
   finally { setTyping(c.id, false); busy.delete(m.id); }
 }
 
