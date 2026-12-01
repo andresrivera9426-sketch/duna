@@ -294,7 +294,7 @@ export async function sendFile(chatId, it, { caption = '', viewOnce = false, hd 
             local._up = { p: 0, st: 'zip', ctrl }; emit('rerender', local.id);
             try { blob = await compressVideo(f, { signal: ctrl.signal, onprogress: x => setUpProgress(local, x * 0.5) }); }
             catch (e) { if (e.name === 'AbortError') throw e; throw new Error(`Video de ${fmtSize(f.size)} (máx. ${fmtSize(LIMITS.video)}). ${e.message}`); }
-            media.mime = blob.type; media.name = blob.name; media.zip = { from: f.size };
+            media.mime = blob.type; media.name = blob.name; media.zip = { from: f.size }; if (media.w && media.h && Math.min(media.w, media.h) > 720) { const k = 720 / Math.min(media.w, media.h); media.w = Math.round(media.w * k); media.h = Math.round(media.h * k); }
             local._up = { p: 0.5, st: 'up', ctrl }; emit('rerender', local.id);
           }
         }
