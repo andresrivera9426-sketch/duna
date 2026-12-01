@@ -23,6 +23,7 @@ export function openSettings(section) {
       row('key', 'Cuenta', 'Contraseña, código de recuperación, eliminar cuenta', accountSheet),
       row('lock', 'Privacidad', 'Últ. vez, foto, confirmaciones, bloqueados', privacySheet),
       row('chat', 'Chats', 'Tema, fondo, tamaño de letra, copia', chatsSheet),
+      row('sparkle', 'IA DUNA', 'Voz, texto predictivo, recordatorios y privacidad', () => import('./iaset.js').then(m => m.iaSettings())),
       row('bell', 'Notificaciones', 'Mensajes, sonidos, llamadas', notifSheet),
       row('save', 'Almacenamiento', 'Uso y limpieza', storageSheet),
       row('star', 'Mensajes destacados', null, () => starredSheet()),

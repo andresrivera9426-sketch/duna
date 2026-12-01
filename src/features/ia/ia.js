@@ -91,7 +91,7 @@ export async function iaSummary(c) {
     const r = await askIA('summary', { context: ctx });
     body.innerHTML = '';
     body.append(h('div', { class: 'txt ia-txt', html: richText(r.text) }), h('p', { class: 'fine' }, `Basado en los últimos ${ctx.length} mensajes cargados. Puede contener errores.`),
-      h('div', { class: 'row-btns' }, h('button', { class: 'btn ghost', onclick: () => speak(r.text) }, '🔊 Escuchar'), h('button', { class: 'btn ghost', onclick: () => copyText(r.text) }, 'Copiar')));
+      h('div', { class: 'row-btns' }, h('button', { class: 'btn ghost', onclick: e => speak(r.text, e.currentTarget) }, '🔊 Escuchar'), h('button', { class: 'btn ghost', onclick: () => copyText(r.text) }, 'Copiar')));
   } catch (e) { body.innerHTML = ''; body.append(h('p', { class: 'muted' }, e.message)); }
 }
 export async function iaSuggest(c) {
@@ -135,19 +135,10 @@ export async function iaAskImage(m) {
   sheet('✨ IA DUNA · Foto', h('div', { class: 'form' }, out, h('div', { class: 'ia-ask' }, inp, h('button', { class: 'btn primary sm', onclick: () => { if (inp.value.trim()) { ask(inp.value.trim()); inp.value = ''; } } }, 'Preguntar'))), { wide: true });
   ask('');
 }
-// Lectura en voz alta (se genera en el servidor y se reproduce aquí; no se guarda)
-let speaking = null;
-export async function speak(text, btnEl) {
-  if (speaking) { speaking.pause(); speaking = null; if (btnEl) btnEl.classList.remove('on'); return; }
+// Lectura en voz alta: un único reproductor (voz.js) → nunca dos voces a la vez
+export async function speak(text, btnEl, opts) {
   if (!(await iaConsent())) return;
-  btnEl?.classList.add('busy');
-  try {
-    const r = await askIA('tts', { text: text.slice(0, 1500) });
-    const a = new Audio('data:' + r.audio.m + ';base64,' + r.audio.d); speaking = a; btnEl?.classList.add('on');
-    a.onended = a.onpause = () => { if (speaking === a) speaking = null; btnEl?.classList.remove('on'); };
-    await a.play();
-  } catch (e) { toast(e.message); }
-  finally { btnEl?.classList.remove('busy'); }
+  const v = await import('./voz.js'); return v.speak(text, btnEl, opts);
 }
 
 // ===== Chat propio "IA DUNA" (historial local) =====
@@ -248,12 +239,16 @@ export async function openIA(fromRoute = false) {
     hist.push({ r: 'me', t: text, at: new Date().toISOString(), ...(img ? { img: img.thumb } : {}), ...(voice ? { voice: true, dur: voice.dur } : {}) });
     sending = statusFor(text, !!img, !!voice); sub.textContent = sending.replace('…', '').toLowerCase() + '…'; draw(); saveHist();
     try {
-      const r = await askIA('chat', { text, history: prev, deep, ...(img ? { images: [{ m: img.m, d: img.d }] } : {}), ...(voice ? { audio: voice.audio } : {}) });
+      if (voice) import('./voz.js').then(v => v.stop());
+      const r = await askIA('chat', { text, history: prev, deep, ...(voice ? { voz: true } : {}), ...(img ? { images: [{ m: img.m, d: img.d }] } : {}), ...(voice ? { audio: voice.audio } : {}) });
       let gimg = null; if (r.image?.d) { try { gimg = (await imgForIA(await (await fetch('data:' + r.image.m + ';base64,' + r.image.d)).blob(), 768)).thumb.replace(/^/, ''); gimg = 'data:' + r.image.m + ';base64,' + r.image.d; } catch {} }
       hist.push({ r: 'ia', t: r.text, at: new Date().toISOString(), ...(r.sources?.length ? { src: r.sources } : {}), ...(gimg ? { img: gimg } : {}), ...(deep ? { deep: true } : {}) });
     } catch (e) { hist.push({ r: 'ia', t: '⚠️ ' + e.message, at: new Date().toISOString(), err: true }); }
     sending = false; sub.textContent = SUB;
     if (S.current === IA_ID) draw(); await saveHist();
+    // Modo voz: si preguntaste hablando, IA DUNA te responde hablando (una sola voz; tocar 🔊 o grabar la detiene)
+    const last = hist[hist.length - 1];
+    if (voice && last?.r === 'ia' && !last.err && S.current === IA_ID && S.prefs.ia?.autoVoz !== false) { const b = [...document.querySelectorAll('#msgs .ia-act[aria-label="Escuchar"]')].pop(); speak(last.t, b); }
   }
   async function sendDoc(f) {
     if (sending) return; if (f.size > 6 * 1024 * 1024) return toast('El documento supera 6 MB');

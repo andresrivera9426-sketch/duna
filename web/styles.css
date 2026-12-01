@@ -820,3 +820,4 @@ a{color:var(--brand)}
 .rd-social .soc-meta .muted{color:#bbb}.rd-social .chip{background:rgba(255,255,255,.12);color:#eee}
 /* Hojas (confirmaciones, consentimiento de IA DUNA) abiertas desde un visor: por encima del visor */
 .reader ~ .sheet-wrap{z-index:90}
+.voz-row{display:flex;align-items:center;gap:.5rem}.voz-row .radio{flex:1}

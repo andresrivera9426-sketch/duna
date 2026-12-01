@@ -258,6 +258,9 @@ function mediaParts(b: any) {
   const d = b?.doc; if (d && MIME_DOC.test(d.m) && typeof d.d === 'string' && d.d.length < 9_000_000) parts.push({ inlineData: { mimeType: d.m, data: d.d } });
   return parts;
 }
+// Voces de IA DUNA (una sola voz por respuesta, siempre la misma): mujer cálida (predeterminada) u hombre en el mismo estilo
+const VOICES: Record<string, string> = { mujer: 'Sulafat', hombre: 'Achird' };
+const TTS_STYLE = ''; // el modelo de voz lee en voz alta cualquier instrucción: el estilo lo da la voz elegida
 function wav(pcm: Uint8Array, rate = 24000) {
   const h = new DataView(new ArrayBuffer(44)); const w = (o: number, s: string) => [...s].forEach((c, i) => h.setUint8(o + i, c.charCodeAt(0)));
   w(0, 'RIFF'); h.setUint32(4, 36 + pcm.length, true); w(8, 'WAVE'); w(12, 'fmt '); h.setUint32(16, 16, true); h.setUint16(20, 1, true); h.setUint16(22, 1, true);
@@ -312,13 +315,14 @@ Deno.serve(async (req) => {
       while (hist.length && hist[0].role !== 'user') hist.shift();
       const parts = [...media, { text: q || (media.some(p => p.inlineData.mimeType.startsWith('audio/')) ? '(Nota de voz: escúchala y responde a lo que dice)' : '¿Qué ves en esta imagen?') }];
       const models: [string, number][] = b?.deep ? [[DEEP, 40000], [FAST, 30000], [BACKUP, 25000]] : QUICK;
-      r = await withTools(models, PERSONA() + `\nEstás en el chat privado de IA DUNA con ${name}.`, [...hist, { role: 'user', parts }], { img: true, max: 2500, think: b?.deep ? 'low' : 'medium' });
+      const voz = !!b?.voz || media.some(p => p.inlineData.mimeType.startsWith('audio/'));
+      r = await withTools(models, PERSONA() + `\nEstás en el chat privado de IA DUNA con ${name}.` + (voz ? ' Modo voz: tu respuesta se leerá en voz alta. Responde breve y natural, como en una conversación hablada (2 a 4 frases, máximo 70 palabras salvo que pida más detalle), cálida y cercana, sin listas, viñetas, tablas, emojis ni markdown; los números y horas escríbelos como se dicen.' : ''), [...hist, { role: 'user', parts }], { img: true, max: 2500, think: b?.deep ? 'low' : 'medium' });
     } else if (mode === 'mention') {
       const ctx = ctxText(b?.context, 20000);
       r = await withTools(QUICK, PERSONA() + `\nTe mencionaron con @IA dentro de un chat ${b?.group ? 'de grupo' : 'entre dos personas'}. Tu respuesta la verán todos los participantes. Responde directamente a lo que pide ${name}, usando la conversación como contexto si sirve. Sé breve (máximo 150 palabras salvo que pidan más).`,
         [{ role: 'user', parts: [...media, { text: (ctx ? `Conversación reciente:\n${ctx}\n\n` : '') + (media.length ? '(Se adjunta el archivo al que responde el mensaje.)\n' : '') + `Mensaje de ${name} que te menciona:\n${q}` }] }], { max: 1500, temp: 0.6 });
     } else if (mode === 'tts') {
-      const { j } = await genFallback([[TTS, 30000]], { contents: [{ role: 'user', parts: [{ text: clip(q.replace(/[*_~`#•]/g, '').replace(/https?:\/\/\S+/g, ''), 1500) }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: c.ia_voice || 'Kore' } } } } });
+      const { j } = await genFallback([[TTS, 30000]], { contents: [{ role: 'user', parts: [{ text: TTS_STYLE + clip(q.replace(/[*_~`#•]/g, '').replace(/https?:\/\/\S+/g, '').replace(/\p{Extended_Pictographic}/gu, ''), 1500) }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: VOICES[b?.voice as string] || c.ia_voice || VOICES.mujer } } } } });
       const p = (j?.candidates?.[0]?.content?.parts || []).find((x: any) => x.inlineData);
       if (!p) throw new Upstream(422, 'empty');
       let mt = String(p.inlineData.mimeType || ''); let data = p.inlineData.data;

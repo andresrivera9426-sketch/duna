@@ -189,6 +189,7 @@ export function forgetUrl(path) { urlCache.delete(path); }
 // Grabadora de notas de voz (Opus ~24 kbps ≈ 180 KB por minuto)
 export class VoiceRecorder {
   async start() {
+    dispatchEvent(new Event('duna:rec')); // una grabación detiene cualquier voz de IA DUNA
     this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
     const types = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4', 'audio/webm'];
     const mimeType = types.find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || '';
