@@ -1,0 +1,46 @@
+// APK 1.0.11 en el emulador (cuenta de prueba): DUNA Pay abre apps por paquete (o Play Store), TV y Cine en el WebView.
+import { attach, waitFor, sleep, adb, shot, PKG } from './android-cdp.mjs';
+const OUT = process.argv[2] || '/workspace/duna-entrega/capturas/v112';
+let fails = 0; const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; };
+const top = () => { try { return (adb('shell dumpsys activity activities').match(/(?:topResumedActivity|mResumedActivity)[^\n]*?\s([\w.]+)\/([\w.$]+)/) || [])[1] || ''; } catch { return ''; } };
+let c = await attach();
+await waitFor(c, `!!document.querySelector('.chat-row[data-chat]:not(.ia-row)')`, 90000);
+await c.ev(`document.querySelectorAll('.sheet-wrap').forEach(s => s.remove())`);
+const info = await c.ev(`Capacitor.Plugins.App.getInfo().then(i => i.version + ' (' + i.build + ')')`);
+ok(info === '1.0.11 (12)', 'APK instalada: ' + info);
+const inst = await c.ev(`Capacitor.Plugins.DunaNative.installedApps({ packages: [] }).then(r => JSON.stringify(r.installed))`);
+ok(inst === '[]', 'installedApps responde (ninguna app de pagos instalada en el emulador): ' + inst);
+const rej = await c.ev(`Capacitor.Plugins.DunaNative.openApp({ package: 'com.android.settings' }).then(() => 'abrió', e => 'rechazado: ' + e.message)`);
+ok(/rechazado/.test(rej), 'openApp solo acepta los paquetes de DUNA Pay · ' + rej);
+await c.ev(`window.__duna.setTab('pay')`); await waitFor(c, `document.querySelectorAll('.pay-app').length === 9`, 15000);
+const labels = await c.ev(`[...document.querySelectorAll('.pay-app small')].map(x => x.textContent).join(',')`);
+ok(/^(Instalar,){8}Instalar$/.test(labels), 'En la APK cada acceso dice si la app está instalada: ' + labels.split(',')[0]);
+shot(OUT + '/apk-pay.png');
+const via = await c.ev(`Capacitor.Plugins.DunaNative.openApp({ package: 'com.nequi.MobileApp' }).then(r => JSON.stringify(r))`);
+await sleep(3500); const t = top();
+console.log('   openApp →', via, '· arriba:', t);
+ok(/"opened":false/.test(via) && /"via":"(market|web)"/.test(via) && t && t !== PKG, 'Nequi no instalada: se abre su ficha (Play Store o, sin Play Store, la web de Google Play)');
+shot(OUT + '/apk-pay-playstore.png');
+adb('shell am start -n co.duna.app/.MainActivity'); await sleep(2500);
+c = await attach();
+await waitFor(c, `!!document.querySelector('#app')`, 20000);
+// TV
+await c.ev(`document.querySelectorAll('.reader,.sheet-wrap').forEach(s => s.remove()); window.__duna.setTab('tv')`);
+await waitFor(c, `document.querySelectorAll('.tv-card').length === 4`, 40000);
+await c.ev(`document.querySelector('.tv-card:not(.off)').click()`);
+await waitFor(c, `!!document.querySelector('.reader iframe')`, 15000); await sleep(9000);
+const tv = await c.ev(`({ src: document.querySelector('.reader iframe').src.slice(0, 60), ads: document.querySelector('.reader .soc-ads')?.innerText || '' })`);
+ok(/youtube-nocookie\.com\/embed\//.test(tv.src) && /anuncios/.test(tv.ads), 'TV en la APK: reproductor oficial y etiqueta de anuncios');
+shot(OUT + '/apk-tv.png');
+await c.ev(`document.querySelector('.reader .rd-head .icon-btn').click()`); await sleep(600);
+// Cine
+await c.ev(`window.__duna.setTab('cine')`); await waitFor(c, `!!document.querySelector('.cine-card[data-id="Sintel"]')`, 30000);
+await c.ev(`document.querySelector('.cine-card[data-id="Sintel"]').click()`);
+await waitFor(c, `document.querySelector('.cine-video')?.readyState >= 1`, 40000);
+await c.ev(`(v => { v.muted = true; return v.play().then(() => 'ok', e => e.message); })(document.querySelector('.cine-video'))`);
+await sleep(8000);
+const ct = await c.ev(`document.querySelector('.cine-video').currentTime`);
+ok(ct > 1, `Cine en la APK: Sintel avanza (${ct.toFixed(1)} s)`);
+shot(OUT + '/apk-cine.png');
+await c.ev(`document.querySelector('.cine-video').pause(); document.querySelector('.reader .rd-head .icon-btn').click()`);
+console.log(fails ? fails + ' FALLO(S)' : 'TODO OK'); process.exit(fails ? 1 : 0);

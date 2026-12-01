@@ -11,6 +11,17 @@
         <package android:name="com.samsung.android.lool" />
         <package android:name="com.asus.mobilemanager" />
         <package android:name="com.letv.android.letvsafe" />
+        <!-- DUNA Pay: apps de pagos que DUNA puede abrir -->
+        <package android:name="com.nequi.MobileApp" />
+        <package android:name="com.davivienda.daviplataapp" />
+        <package android:name="co.com.bancolombia.personas.superapp" />
+        <package android:name="com.davivienda.daviviendaapp" />
+        <package android:name="co.com.bbva.mb" />
+        <package android:name="com.bancodebogota.bancamovil" />
+        <package android:name="com.nu.production" />
+        <package android:name="co.com.lulobank.production" />
+        <package android:name="com.mercadopago.wallet" />
+        <intent><action android:name="android.intent.action.VIEW" /><data android:scheme="market" /></intent>
     </queries>
 
     <application

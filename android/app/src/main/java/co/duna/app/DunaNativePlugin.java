@@ -242,6 +242,29 @@ public class DunaNativePlugin extends Plugin {
             catch (Exception e2) { call.reject(e2.getMessage()); }
         }
     }
+    // DUNA Pay: abre otra app por su paquete (solo los declarados en <queries>); si no está instalada, su ficha en Play Store.
+    private static final java.util.Set<String> PAY_PKGS = new java.util.HashSet<>(java.util.Arrays.asList(
+        "com.nequi.MobileApp", "com.davivienda.daviplataapp", "co.com.bancolombia.personas.superapp", "com.davivienda.daviviendaapp",
+        "co.com.bbva.mb", "com.bancodebogota.bancamovil", "com.nu.production", "co.com.lulobank.production", "com.mercadopago.wallet"));
+    @PluginMethod public void openApp(PluginCall call) {
+        String pkg = call.getString("package", "");
+        if (!PAY_PKGS.contains(pkg)) { call.reject("paquete no permitido"); return; }
+        JSObject o = new JSObject();
+        try {
+            Intent li = getContext().getPackageManager().getLaunchIntentForPackage(pkg);
+            if (li != null) { li.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); getContext().startActivity(li); o.put("opened", true); o.put("via", "app"); call.resolve(o); return; }
+        } catch (Exception ignored) {}
+        try { Intent m = new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=" + pkg)); m.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); getContext().startActivity(m); o.put("opened", false); o.put("via", "market"); call.resolve(o); return; }
+        catch (Exception ignored) {}
+        try { Intent w = new Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=" + pkg)); w.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); getContext().startActivity(w); o.put("opened", false); o.put("via", "web"); call.resolve(o); }
+        catch (Exception e) { call.reject(e.getMessage()); }
+    }
+    @PluginMethod public void installedApps(PluginCall call) {
+        com.getcapacitor.JSArray out = new com.getcapacitor.JSArray();
+        android.content.pm.PackageManager pm = getContext().getPackageManager();
+        for (String p : PAY_PKGS) { try { if (pm.getLaunchIntentForPackage(p) != null) out.put(p); } catch (Exception ignored) {} }
+        JSObject o = new JSObject(); o.put("installed", out); call.resolve(o);
+    }
     @PluginMethod public void openSettings(PluginCall call) { openNotifSettings(); call.resolve(); }
 
     /** Pide no restringir la batería (necesario solo para la vía propia sin FCM). */
