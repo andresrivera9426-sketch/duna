@@ -97,7 +97,7 @@ const P = {
   rotate: 'M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5',
   vol: 'M11 5 6 9H2v6h4l5 4V5zM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14',
   volx: 'M11 5 6 9H2v6h4l5 4V5zM22 9l-6 6M16 9l6 6',
-  share: 'M18 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 22a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM8.6 13.5l6.8 4M15.4 6.5l-6.8 4',
+  share: 'M18 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 22a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM8.6 13.5l6.8 4M15.4 6.5l-6.8 4', tv: 'M3 7h18v12H3zM8 3l4 4 4-4', film: 'M3 4h18v16H3zM7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4', palette: 'M12 3a9 9 0 1 0 0 18c.9 0 1.5-.7 1.5-1.5 0-.4-.2-.8-.4-1a1.5 1.5 0 0 1 1.1-2.5H16a5 5 0 0 0 5-5c0-4.4-4-8-9-8zM7.5 11.5h.01M10.5 7.5h.01M15.5 8.5h.01', bag: 'M5 8h14l-1 12H6zM9 8V6a3 3 0 0 1 6 0v2',
 };
 export function icon(name, size = 22, cls = '') {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');

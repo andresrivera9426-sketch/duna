@@ -38,11 +38,14 @@ registerNav({ id: 'ia', icon: 'sparkle', label: 'IA', order: 40, go: () => { if 
 registerNav({ id: 'me', icon: 'user', label: 'Perfil', order: 50, go: () => openSettings('profile') });
 // Descubrir (super-app): cada módulo se descarga solo al abrirlo (code splitting); aquí solo queda su ficha
 const M = { news: () => import('../features/news/news.js'), videos: () => import('../features/videos/videos.js'), radio: () => import('../features/radio/radio.js'),
+tv: () => import('../features/tv/tv.js'), cine: () => import('../features/cine/cine.js'),
   apps: () => import('../features/miniapps/registry.js'), games: () => import('../features/games/games.js'), moments: () => import('../features/moments/moments.js') };
 registerModule({ id: 'moments', label: 'Momentos', icon: 'image', order: 5, render: lazy(M.moments, 'renderMoments') });
 registerModule({ id: 'updates', label: 'Estados', icon: 'status', order: 10, render: renderUpdates });
 registerModule({ id: 'news', label: 'Noticias', icon: 'news', order: 20, render: lazy(M.news, 'renderNews') });
 registerModule({ id: 'videos', label: 'Videos', icon: 'video', order: 30, render: lazy(M.videos, 'renderVideos') });
+registerModule({ id: 'tv', label: 'TV en vivo', icon: 'tv', order: 33, render: lazy(M.tv, 'renderTV') });
+registerModule({ id: 'cine', label: 'Cine', icon: 'film', order: 36, render: lazy(M.cine, 'renderCine') });
 registerModule({ id: 'radio', label: 'Radio', icon: 'headphones', order: 40, render: lazy(M.radio, 'renderRadio') });
 registerModule({ id: 'apps', label: 'Mini apps', icon: 'grid', order: 50, render: lazy(M.apps, 'renderApps') });
 registerModule({ id: 'games', label: 'Juegos', icon: 'game', order: 60, render: lazy(M.games, 'renderGames') });

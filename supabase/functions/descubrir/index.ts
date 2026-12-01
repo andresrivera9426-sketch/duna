@@ -87,6 +87,113 @@ async function portada() {
   return out;
 }
 
+// ===== TV (INV-6): señales oficiales en vivo de YouTube. El id del video en vivo se resuelve aquí (no en el teléfono) y se
+// guarda 10 min. Solo se muestra si YouTube dice que está en vivo y que se puede embeber; si no, "Sin señal en este momento".
+type Live = { id: string; title: string; group: string; notes: string; live: boolean; v?: string; t?: string; i?: string; how?: string; at: number };
+const liveCache = new Map<string, Live>();
+const YT_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';
+const ytHead = { 'User-Agent': YT_UA, 'Accept-Language': 'es-CO,es;q=0.9', 'Cookie': 'CONSENT=YES+1' };
+// Página de un video (o /live cuando YouTube la muestra): id, si está en vivo, canal dueño y título.
+// Desde servidores YouTube a veces entrega la página sin los datos del reproductor; por eso se leen también los del panel.
+function parseWatch(html: string) {
+  const v = html.match(/<link rel="canonical" href="https:\/\/www\.youtube\.com\/watch\?v=([\w-]{11})"/)?.[1] || html.match(/"videoDetails":\{"videoId":"([\w-]{11})"/)?.[1]
+    || html.match(/"currentVideoEndpoint":\{[\s\S]{0,600}?"watchEndpoint":\{"videoId":"([\w-]{11})"/)?.[1] || '';
+  const live = /"liveIndicatorText"/.test(html) || /"videoDetails":\{[^}]*"isLive":true/.test(html) || /"isLiveNow":true/.test(html);
+  const owner = html.match(/"videoOwnerRenderer":\{[\s\S]{0,4000}?"browseId":"(UC[\w-]{22})"/)?.[1] || html.match(/"videoDetails":\{[\s\S]{0,3000}?"channelId":"(UC[\w-]{22})"/)?.[1] || '';
+  const t = html.match(/"videoPrimaryInfoRenderer":\{"title":\{"runs":\[\{"text":"((?:[^"\\]|\\.)*)"/)?.[1] || html.match(/<meta name="title" content="([^"]*)"/)?.[1] || '';
+  return { v, live, owner, t: ent(t.replace(/\\u0026/g, '&').replace(/\\"/g, '"')) };
+}
+// Ids candidatos en la página del canal: elementos con la insignia "EN VIVO"
+function liveCandidates(html: string): string[] {
+  const out: string[] = [];
+  for (const m of html.matchAll(/"(?:contentId|videoId)":"([\w-]{11})"/g)) {
+    if (out.includes(m[1])) continue;
+    const seg = html.slice(m.index || 0, (m.index || 0) + 2500);
+    if (/THUMBNAIL_OVERLAY_BADGE_STYLE_LIVE|BADGE_STYLE_TYPE_LIVE_NOW|"style":"LIVE"|EN VIVO/.test(seg)) out.push(m[1]);
+    if (out.length >= 6) break;
+  }
+  return out;
+}
+async function checkLive(v: string, channelId: string, html?: string) {
+  let w = html ? parseWatch(html) : null;
+  if (!w || w.v !== v) w = parseWatch(await (await fetch('https://www.youtube.com/watch?v=' + v, { headers: ytHead, signal: AbortSignal.timeout(7000) })).text());
+  if (w.v !== v || !w.live || w.owner !== channelId) return null;
+  const o = await fetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent('https://www.youtube.com/watch?v=' + v)}`, { headers: ytHead, signal: AbortSignal.timeout(5000) });
+  return o.ok ? { v, t: w.t } : null; // oEmbed responde 200 solo si el dueño permite embeber el video
+}
+async function resolveLive(ch: any): Promise<Live> {
+  const c = liveCache.get(ch.id); if (c && Date.now() - c.at < 10 * 60e3) return c;
+  const base: Live = { id: ch.id, title: ch.title, group: ch.group_name || '', notes: ch.notes || '', live: false, at: Date.now() };
+  try {
+    let cands: string[] = []; let liveHtml = '';
+    const hint = /^[\w-]{11}$/.test(ch.last_live_id || '') ? ch.last_live_id : '';
+    // /live del canal: cuando hay transmisión YouTube suele entregar ahí la página del video; se prueba por id y por @handle
+    const pages = [`https://www.youtube.com/channel/${ch.channel_id}/live`, ...(ch.handle ? [`https://www.youtube.com/${ch.handle}/live`] : [])];
+    const htmls = await Promise.all(pages.map(u => fetch(u, { headers: ytHead, signal: AbortSignal.timeout(8000) }).then(r => r.text()).catch(() => '')));
+    for (const hh of htmls) { const w = parseWatch(hh); if (w.v && w.owner === ch.channel_id) { liveHtml = hh; cands.unshift(w.v); break; } }
+    if (!cands.length) for (const hh of htmls) for (const x of liveCandidates(hh)) if (!cands.includes(x)) cands.push(x);
+    if (!cands.length) try { cands = liveCandidates(await (await fetch(`https://www.youtube.com/channel/${ch.channel_id}/streams`, { headers: ytHead, signal: AbortSignal.timeout(8000) })).text()); } catch {}
+    // También los últimos videos del feed RSS oficial del canal (las transmisiones en vivo aparecen ahí)
+    if (!cands.length) try { const x = await (await fetch(YT(ch.channel_id), { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(6000) })).text();
+      for (const m of [...x.matchAll(/<yt:videoId>([\w-]{11})<\/yt:videoId>/g)].slice(0, 6)) if (!cands.includes(m[1])) cands.push(m[1]); } catch {}
+    if (hint && !cands.includes(hint)) cands.splice(1, 0, hint); // el último live conocido, también comprobado
+    cands = cands.slice(0, 8);
+    const res = await Promise.all(cands.map((v, n) => checkLive(v, ch.channel_id, n === 0 ? liveHtml : undefined).catch(() => null)));
+    let found: { v: string; t: string; how?: string } | null = res.find(Boolean) || null;
+    // Si YouTube no entrega la página completa al servidor, se acepta el último live conocido solo si oEmbed confirma que
+    // sigue publicado, que es del mismo canal (author_url) y que se puede embeber. Se marca como "señal 24 h (último live)".
+    if (!found && hint) try {
+      const o = await fetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent('https://www.youtube.com/watch?v=' + hint)}`, { headers: ytHead, signal: AbortSignal.timeout(5000) });
+      const j = o.ok ? await o.json() : null; const au = String(j?.author_url || '').toLowerCase();
+      if (j && ch.handle && (au.endsWith('/' + ch.handle.toLowerCase()) || au.includes(ch.channel_id.toLowerCase())) && /en vivo|live|24/i.test(j.title || '')) found = { v: hint, t: String(j.title || ''), how: 'oembed' };
+    } catch {}
+    if (found && !found.how && found.v !== ch.last_live_id) await sb.from('tv_channels').update({ last_live_id: found.v, last_live_at: new Date().toISOString() }).eq('id', ch.id);
+    if (!found) console.error('tv sin live', ch.id, JSON.stringify({ cands }));
+    const out = found ? { ...base, live: true, v: found.v, t: found.t, how: found.how || 'live', i: `https://i.ytimg.com/vi/${found.v}/hqdefault_live.jpg` } : base;
+    liveCache.set(ch.id, out); return out;
+  } catch (e) { console.error('tv error', ch.id, String((e as Error)?.message || e).slice(0, 200)); return c ? { ...c } : base; }
+}
+async function tv() {
+  const { data } = await sb.from('tv_channels').select('*').eq('enabled', true).order('ord');
+  return await Promise.all((data || []).map(resolveLive));
+}
+// ===== Cine (INV-6): Internet Archive. Lista verificada en public.cine_titles (se actualiza con SQL) + búsqueda en el archivo
+// limitada a obras publicadas antes de 1930 marcadas como dominio público (la licencia de Archive la declara quien sube: por eso
+// solo se acepta junto con la fecha). Nunca se baja la película al servidor: el teléfono la reproduce desde archive.org.
+const IAU = (id: string, f: string) => `https://archive.org/download/${encodeURIComponent(id)}/${f.split('/').map(encodeURIComponent).join('/')}`;
+const thumb = (id: string) => `https://archive.org/services/img/${encodeURIComponent(id)}`;
+async function cineList() {
+  const { data } = await sb.from('cine_titles').select('*').eq('enabled', true).order('ord');
+  return (data || []).map((x: any) => ({ id: x.ia_id, t: x.title, y: x.year, g: x.genre, lic: x.license, licu: x.license_url, attr: x.attribution, basis: x.basis, src: IAU(x.ia_id, x.file), i: thumb(x.ia_id), mb: x.size_mb, rt: x.runtime, ok: true, page: 'https://archive.org/details/' + x.ia_id }));
+}
+const PD = /creativecommons\.org\/(licenses\/publicdomain|publicdomain\/(mark|zero))/i;
+const searchCache = new Map<string, { at: number; items: any[] }>();
+async function cineSearch(q: string) {
+  const k = norm(q); const c = searchCache.get(k); if (c && Date.now() - c.at < 30 * 60e3) return c.items;
+  const words = k.replace(/[^a-z0-9 ]/g, ' ').trim().split(/\s+/).filter(w => w.length > 1).slice(0, 5);
+  const qq = `mediatype:movies AND (collection:silent_films OR collection:feature_films) AND year:[1890 TO 1929] AND licenseurl:(*publicdomain*)` + (words.length ? ' AND (' + words.map(w => `title:${w}*`).join(' AND ') + ')' : '');
+  const u = `https://archive.org/advancedsearch.php?q=${encodeURIComponent(qq)}&fl[]=identifier&fl[]=title&fl[]=year&fl[]=licenseurl&sort[]=downloads+desc&rows=30&output=json`;
+  const r = await fetch(u, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(9000) });
+  if (!r.ok) throw new Error('archive ' + r.status);
+  const j = await r.json();
+  const { data: bl } = await sb.from('cine_blocklist').select('ia_id'); const block = new Set((bl || []).map((x: any) => x.ia_id));
+  const items = (j?.response?.docs || []).filter((d: any) => d.identifier && !block.has(d.identifier) && +d.year <= 1929 && PD.test(String(d.licenseurl || '')))
+    .map((d: any) => ({ id: d.identifier, t: String(d.title || d.identifier).slice(0, 140), y: +d.year, lic: 'Dominio público (EE. UU., antes de 1930)', licu: 'https://creativecommons.org/publicdomain/mark/1.0/', attr: 'Internet Archive · ' + d.identifier, i: thumb(d.identifier), ok: false, page: 'https://archive.org/details/' + d.identifier }));
+  searchCache.set(k, { at: Date.now(), items }); return items;
+}
+// Archivo reproducible de un resultado de búsqueda (vuelve a comprobar año y licencia en los metadatos del ítem)
+async function cineItem(id: string) {
+  if (!/^[\w.\-]{2,120}$/.test(id)) throw new Error('id');
+  const { data: bl } = await sb.from('cine_blocklist').select('ia_id').eq('ia_id', id).maybeSingle(); if (bl) throw new Error('No disponible');
+  const r = await fetch('https://archive.org/metadata/' + encodeURIComponent(id), { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(9000) });
+  const m = await r.json(); const md = m?.metadata || {};
+  const year = parseInt(String(Array.isArray(md.year) ? md.year[0] : md.year || md.date || '').slice(0, 4));
+  if (!(year <= 1929) || !PD.test(String(md.licenseurl || ''))) throw new Error('Esta película no pasa la revisión de licencia de DUNA.');
+  const mp4 = (m.files || []).filter((f: any) => /\.mp4$/i.test(f.name) && +f.size > 0).sort((a: any, b: any) => ((+a.size >= 40e6 && +a.size <= 700e6 ? 0 : 1) - (+b.size >= 40e6 && +b.size <= 700e6 ? 0 : 1)) || (Math.min(+b.height || 0, 720) - Math.min(+a.height || 0, 720)) || (+a.size - +b.size));
+  if (!mp4.length) throw new Error('Esta película no tiene un archivo que se pueda ver en el teléfono.');
+  return { src: IAU(id, mp4[0].name), mb: Math.round(+mp4[0].size / 1e6), rt: typeof md.runtime === 'string' ? md.runtime : '', y: year };
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') return json({ error: 'método' }, 405);
@@ -98,6 +205,10 @@ Deno.serve(async (req) => {
   if (type === 'sources') return json({ news: Object.fromEntries(Object.entries(NEWS).map(([k, v]) => [k, [...new Set(v.map(s => s[0]))]])), videos: Object.fromEntries(Object.entries(VIDEOS).map(([k, v]) => [k, v.map(s => s[0])])) });
   const { data: lim } = await sb.rpc('rl_take', { p_user: u.user.id, p_key: 'feed', p_min: 40, p_day: 1500 });
   if (lim && !lim.ok) return json({ error: lim.why === 'min' ? `Vas muy rápido. Intenta de nuevo en ${lim.retry || 60} s.` : 'Llegaste al límite de hoy. Vuelve mañana.' }, 429);
+  if (type === 'tv') return json({ items: await tv(), ads: 'Puede incluir anuncios de la plataforma' });
+  if (type === 'cine') return json({ items: await cineList() });
+  if (type === 'cine-buscar') { try { return json({ items: await cineSearch(String(b?.q || '').slice(0, 60)) }); } catch { return json({ error: 'Internet Archive no respondió. Intenta de nuevo.' }, 502); } }
+  if (type === 'cine-item') { try { return json(await cineItem(String(b?.id || ''))); } catch (e) { return json({ error: (e as Error).message }, 422); } }
   if (type === 'news') {
     if (cat === 'portada') return json({ items: await portada() });
     if (!NEWS[cat]) return json({ error: 'Categoría no válida' }, 400);

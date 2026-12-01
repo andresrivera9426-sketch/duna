@@ -201,3 +201,20 @@
 @media (min-width:900px){.miniplayer{left:1rem;right:auto;bottom:1rem;width:360px}}
 .rd-clima .rd-body{padding:0;background:#1F6FE5}
 .reader.rd-clima~.sheet-wrap{z-index:90} /* hojas (consentimiento IA, compartir) por encima de DUNA Clima */
+/* TV en vivo y Cine libre (INV-6) */
+.tv-ads{display:flex;align-items:center;gap:.35rem;margin:.1rem .95rem .4rem;font-size:.8rem;color:var(--ink3)}
+.tv-group{margin:.6rem .95rem .1rem;font-size:.85rem;color:var(--ink2);text-transform:uppercase;letter-spacing:.04em}
+.tv-card{cursor:pointer}.tv-th{position:relative}.tv-card.off{opacity:.75}
+.tv-off{display:grid;place-items:center;height:100%;color:var(--ink3)}
+.tv-badge{position:absolute;top:.55rem;left:.55rem;padding:.15rem .5rem;border-radius:999px;font-size:.72rem;font-weight:700;color:#fff;background:rgba(22,33,42,.72)}
+.tv-badge.live{background:#D93025}
+.tv-txt h3{margin:.45rem 0 .1rem;font-size:.95rem}.tv-txt small{display:block;color:var(--ink3)}.tv-note{font-size:.72rem}
+.cine-grid{padding:.2rem .9rem;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:.9rem}
+.cine-card{cursor:pointer;content-visibility:auto;contain-intrinsic-size:auto 300px}
+.cine-poster{position:relative;aspect-ratio:3/4;border-radius:16px;overflow:hidden;background:var(--night)}
+.cine-poster img{width:100%;height:100%;object-fit:cover}
+.cine-ok{position:absolute;top:.45rem;right:.45rem;font-size:.68rem;font-weight:700;background:rgba(14,124,115,.92);color:#fff;padding:.1rem .45rem;border-radius:999px}
+.cine-txt h3{margin:.4rem 0 .1rem;font-size:.9rem;line-height:1.25}.cine-txt small{display:block;color:var(--ink3);font-size:.75rem}.cine-l{color:var(--brand)!important}
+.cine-hint{margin:.2rem .95rem .5rem}
+.cine-player video{width:100%;max-height:70vh;background:#000;border-radius:12px}
+.cine-lic{padding:.7rem .95rem;font-size:.85rem;color:#eee}.cine-lic b{color:#fff}.rd-media .cine-lic a{color:#7fd6cc}.cine-lic p{margin:.25rem 0}.cine-lic a{color:var(--brand)}
