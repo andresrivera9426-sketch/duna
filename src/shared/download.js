@@ -58,7 +58,7 @@ function progressToast(id, name, size) {
 function onEvent(e) {
   const b = e.id != null ? bars.get(String(e.id)) : [...bars.values()].pop();
   if (e.status === 'permission') return permissionHelp(e.name);
-  if (e.status === 'installer') { toast('Abriendo el instalador de Android…'); return; }
+  if (e.status === 'installer') { permSheet?.close(); permSheet = null; toast('Abriendo el instalador de Android…'); return; }
   if (!b) return;
   const total = e.total > 0 ? e.total : b.size || 0;
   if (e.status === 'running' || e.status === 'pending' || e.status === 'paused') {
@@ -67,8 +67,9 @@ function onEvent(e) {
   } else if (e.status === 'success') { b.bar.style.width = '100%'; b.txt.textContent = /\.apk$/i.test(e.name || '') ? 'Descargada · abriendo instalador' : 'Descargada en Descargas'; setTimeout(() => b.el.remove(), 4000); bars.delete(String(e.id)); }
   else { b.txt.textContent = 'No se pudo descargar' + (e.reason ? ' (' + e.reason + ')' : ''); b.el.classList.add('err'); setTimeout(() => b.el.remove(), 6000); bars.delete(String(e.id)); }
 }
+let permSheet = null;
 function permissionHelp(name) {
-  sheet('Permitir instalar apps', h('div', { class: 'form' },
+  permSheet?.close(); permSheet = sheet('Permitir instalar apps', h('div', { class: 'form' },
     h('p', null, `Para instalar ${name || 'la app'}, Android pide que autorices a DUNA a “instalar apps desconocidas”.`),
     h('p', { class: 'fine' }, 'Se abrió esa pantalla: activa “Permitir de esta fuente” y vuelve a DUNA; el instalador se abre solo. Instala únicamente apps que esperas y de personas de confianza.'),
     h('button', { class: 'btn primary', onclick: () => import('../services/native.js').then(N => N.Duna.openInstallSettings()) }, 'Abrir el ajuste')));
