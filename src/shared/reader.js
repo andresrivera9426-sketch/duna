@@ -13,6 +13,7 @@ export function registerViewer(kind, fn) { VIEWERS[kind] = fn; }
 export function kindOf(url) {
   let u; try { u = new URL(url); } catch { return null; }
   const host = u.hostname.replace(/^www\.|^m\./, '');
+  if (socialOf(url)) return 'social';
   if (/^(youtube\.com|youtu\.be|youtube-nocookie\.com)$/.test(host)) return 'video';
   if (host === 'vimeo.com') return 'video';
   if (/\.(mp3|aac|m4a|ogg|opus|wav|flac)(\?|$)/i.test(u.pathname) || /\/(stream|live|radio)(\/|$|\.)/i.test(u.pathname) && /(icecast|shoutcast|radio|stream)/i.test(host + u.pathname)) return 'audio';
@@ -20,6 +21,53 @@ export function kindOf(url) {
   if (/\.(png|jpe?g|gif|webp|avif)(\?|$)/i.test(u.pathname)) return 'image';
   if (/openstreetmap\.org$/.test(host) || (host.startsWith('google.') || host === 'maps.google.com') && (u.pathname.startsWith('/maps') || u.searchParams.get('q'))) return 'map';
   return 'page';
+}
+// ---------- Redes sociales: solo reproductores oficiales (embeds) de cada plataforma ----------
+export const NETS = { youtube: 'YouTube', tiktok: 'TikTok', kick: 'Kick', facebook: 'Facebook', instagram: 'Instagram', x: 'X' };
+export function socialOf(url) {
+  let u; try { u = new URL(url); } catch { return null; }
+  if (!/^https?:$/.test(u.protocol)) return null;
+  const host = u.hostname.toLowerCase().replace(/^(www|m|mobile)\./, ''); const p = u.pathname.split('/').filter(Boolean);
+  if (/^(youtube\.com|youtu\.be|youtube-nocookie\.com|music\.youtube\.com)$/.test(host)) {
+    let id = null; try { id = ytId(url); } catch {} if (!id || !/^[\w-]{6,20}$/.test(id)) return null;
+    return { net: 'youtube', id, vert: p[0] === 'shorts', embed: `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&playsinline=1&rel=0` };
+  }
+  if (/(^|\.)tiktok\.com$/.test(host)) {
+    const i = p.indexOf('video'), id = i >= 0 ? p[i + 1] : null;
+    if (id && /^\d{6,25}$/.test(id)) return { net: 'tiktok', id, vert: true, embed: `https://www.tiktok.com/player/v1/${id}?description=1&music_info=1&rel=0` };
+    return /^(vm|vt)\./.test(host) || p[0] === 't' ? { net: 'tiktok', vert: true, embed: null } : null; // enlace corto: el servidor lo resuelve
+  }
+  if (host === 'kick.com') {
+    if (p.length === 1 && /^[\w-]{2,30}$/.test(p[0]) && !['categories', 'browse', 'search', 'following', 'signup', 'login'].includes(p[0])) return { net: 'kick', id: p[0], embed: `https://player.kick.com/${p[0]}?autoplay=true` };
+    if (p.length >= 2 && /^(clips|videos)$/.test(p[1]) || p[0] === 'video') return { net: 'kick', embed: null, note: 'Kick solo ofrece reproductor oficial para canales en vivo; sus clips y videos guardados no se pueden reproducir fuera de Kick.' };
+    return null;
+  }
+  if (host === 'instagram.com') {
+    if (['p', 'reel', 'reels', 'tv'].includes(p[0]) && /^[\w-]{5,40}$/.test(p[1] || '')) return { net: 'instagram', id: p[1], vert: p[0] !== 'p', tall: p[0] === 'p', embed: `https://www.instagram.com/${p[0] === 'p' ? 'p' : 'reel'}/${p[1]}/embed/captioned/` };
+    return null;
+  }
+  if (/(^|\.)facebook\.com$/.test(host) || host === 'fb.watch') {
+    if (host === 'fb.watch' || p[0] === 'share') return { net: 'facebook', embed: null }; // enlace corto: el servidor lo resuelve
+    const video = /\/(videos|watch|reel|reels)(\/|$)/.test(u.pathname) || u.searchParams.has('v') && p[0] === 'watch';
+    const post = /\/(posts|photos|permalink\.php|story\.php)/.test(u.pathname) || p[0] === 'photo.php';
+    if (!video && !post) return null;
+    return { net: 'facebook', vert: /reel/.test(u.pathname), tall: !video, embed: `https://www.facebook.com/plugins/${video ? 'video' : 'post'}.php?href=${encodeURIComponent(u.toString())}&show_text=true&width=500` };
+  }
+  if (/^(x\.com|twitter\.com)$/.test(host)) {
+    const i = p.indexOf('status'), id = i > 0 ? p[i + 1] : null; if (!id || !/^\d{1,25}$/.test(id)) return null;
+    return { net: 'x', id, tall: true, embed: `https://platform.twitter.com/embed/Tweet.html?id=${id}&dnt=true&lang=es&theme=${document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'}` };
+  }
+  return null;
+}
+const socialCache = new Map();
+export function socialMeta(url) {
+  if (!socialCache.has(url)) socialCache.set(url, sb.functions.invoke('vista-enlace', { body: { url, mode: 'social' } }).then(({ data, error }) => { if (error || !data || data.error) throw new Error('sin datos'); return data; }).catch(e => { socialCache.delete(url); throw e; }));
+  return socialCache.get(url);
+}
+const STOP = new Set('de la el los las un una y o que en por para con sin del al se su sus lo es son mi tu te me le les ya no si más muy pero como este esta estos estas ese esa the and for with you your this that from are was have has not but all our out just video videos reel post live stream watch tiktok instagram facebook youtube kick twitter'.split(' '));
+export function topicsOf(text) {
+  const tags = [...new Set((String(text).match(/#[\p{L}\p{N}_]{2,30}/gu) || []).map(t => t.slice(1).toLowerCase()))];
+  return tags.filter(t => !STOP.has(t)).slice(0, 6); // solo los temas que puso el autor; el resto lo resume IA DUNA a pedido
 }
 function ytId(u) { const x = new URL(u); if (x.hostname.endsWith('youtu.be')) return x.pathname.slice(1); if (x.pathname.startsWith('/shorts/') || x.pathname.startsWith('/embed/') || x.pathname.startsWith('/live/')) return x.pathname.split('/')[2]; return x.searchParams.get('v'); }
 function latLon(u) {
@@ -85,11 +133,47 @@ registerViewer('page', async (ctx, item) => {
 registerViewer('video', (ctx, item) => {
   const u = new URL(item.url); let src = null;
   if (/vimeo\.com$/.test(u.hostname)) { const id = u.pathname.split('/').filter(x => /^\d+$/.test(x)).pop(); if (id) src = 'https://player.vimeo.com/video/' + id + '?autoplay=1&playsinline=1&dnt=1'; }
-  else { const id = ytId(item.url); if (id) src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?autoplay=1&playsinline=1&rel=0`; }
+  else if (socialOf(item.url)) return VIEWERS.social(ctx, item); // YouTube: con la etiqueta de anuncios de la plataforma
   if (!src) return VIEWERS.page(ctx, { ...item, kind: 'page' });
   dispatchEvent(new Event('duna:media'));
   ctx.layer.classList.add('rd-media');
   ctx.body.append(h('div', { class: 'rd-player' }, h('iframe', { src, allow: 'autoplay; encrypted-media; picture-in-picture; fullscreen', allowfullscreen: true, referrerpolicy: 'strict-origin-when-cross-origin', title: item.title || 'Video' })));
+});
+// ---------- Publicaciones de redes (YouTube, TikTok, Kick, Facebook, Instagram, X) ----------
+// Reproductor oficial de cada red en un iframe aislado (sandbox, sin salir de DUNA). DUNA no muestra anuncios propios
+// ni bloquea los de la plataforma: por eso la etiqueta «Puede incluir anuncios de la plataforma».
+registerViewer('social', (ctx, item) => {
+  const s = socialOf(item.url); if (!s) return VIEWERS.page(ctx, { ...item, kind: 'page' });
+  dispatchEvent(new Event('duna:media'));
+  ctx.layer.classList.add('rd-media', 'rd-social'); ctx.setTitle(item.title || NETS[s.net]);
+  const player = h('div', { class: 'rd-player soc-player' });
+  const mount = x => {
+    player.className = 'rd-player soc-player ' + (x.vert ? 'vert' : x.tall ? 'tall' : '') + ' net-' + x.net; player.innerHTML = '';
+    if (x.embed) player.append(h('iframe', { src: x.embed, title: NETS[x.net], allow: 'autoplay; encrypted-media; picture-in-picture; fullscreen; clipboard-write', allowfullscreen: true, referrerpolicy: 'strict-origin-when-cross-origin', sandbox: 'allow-scripts allow-same-origin allow-popups allow-presentation allow-popups-to-escape-sandbox' }));
+    else player.append(h('div', { class: 'soc-none' }, h('p', null, x.note || 'Buscando el reproductor oficial…')));
+  };
+  mount(s);
+  const info = h('div', { class: 'soc-info' }, h('div', { class: 'spinner sm' }));
+  const sumBox = h('div', { class: 'rd-sum' });
+  ctx.body.append(player, h('div', { class: 'soc-meta' }, h('p', { class: 'soc-ads' }, icon('info', 14), h('span', null, 'Puede incluir anuncios de la plataforma · ' + NETS[s.net])), info, sumBox));
+  socialMeta(item.url).then(d => {
+    if (!s.embed) { const s2 = d.url && socialOf(d.url); if (s2?.embed) mount(s2); else if (s.net === 'tiktok' && /^\d+$/.test(d.embedId || '')) mount({ ...s, embed: `https://www.tiktok.com/player/v1/${d.embedId}?description=1&music_info=1&rel=0` }); else if (!s.note) mount({ ...s, note: 'Esta publicación no tiene reproductor oficial disponible.' }); }
+    const text = [d.title, d.description].filter(Boolean).join('\n').replace(/&mdash;/g, '—').replace(/&amp;/g, '&'); const topics = topicsOf(text);
+    info.innerHTML = '';
+    if (d.title && !/^(instagram|facebook|tiktok)$/i.test(d.title.trim())) info.append(h('b', { class: 'soc-title' }, d.title));
+    if (d.author) info.append(h('small', { class: 'muted' }, d.author));
+    if (topics.length) info.append(h('div', { class: 'soc-topics' }, topics.map(t => h('span', { class: 'chip sm' }, '#' + t))));
+    if (text.length > 3) {
+      const b = h('button', { class: 'btn primary sm', onclick: async () => {
+        b.disabled = true; sumBox.innerHTML = ''; sumBox.append(h('div', { class: 'spinner sm' }));
+        try { const ia = await import('../features/ia/ia.js'); if (!(await ia.iaConsent())) { sumBox.innerHTML = ''; b.disabled = false; return; }
+          const r = await ia.askIA('article', { title: d.title, text: `Esta es toda la información pública de una publicación de ${NETS[s.net]} (no hay más texto). Con solo esto, di en 1-2 frases de qué trata y luego sus temas con •, sin inventar.\nAutor: ${d.author || 'desconocido'}\nTítulo y descripción: ${text}${topics.length ? '\nEtiquetas: ' + topics.join(', ') : ''}` });
+          sumBox.innerHTML = ''; sumBox.append(h('b', null, '✨ Resumen de IA DUNA'), h('div', { class: 'txt', html: md(r.text) }));
+        } catch (e) { sumBox.innerHTML = ''; sumBox.append(h('p', { class: 'muted' }, e.message)); }
+        b.disabled = false; } }, icon('sparkle', 16), ' Resumen y temas con IA DUNA');
+      info.append(h('div', { class: 'rd-tools' }, b));
+    }
+  }).catch(() => { info.innerHTML = ''; if (!s.embed && !s.note) mount({ ...s, note: 'No se pudo abrir esta publicación ahora.' }); });
 });
 registerViewer('file-video', (ctx, item) => { dispatchEvent(new Event('duna:media')); ctx.layer.classList.add('rd-media'); ctx.body.append(h('div', { class: 'rd-player' }, h('video', { src: item.url, controls: true, autoplay: true, playsinline: true }))); });
 // ---------- Audio / radio ----------

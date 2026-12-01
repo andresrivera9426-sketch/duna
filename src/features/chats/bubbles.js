@@ -277,7 +277,11 @@ function reactionPills(m, reacts, onAction) {
   return h('button', { class: 'reacts' + (mineR ? ' mine' : ''), onclick: e => { e.stopPropagation(); onAction(m, e.currentTarget, 'reactions'); } },
     Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([e]) => h('span', null, e)), reacts.size > 1 ? h('small', null, reacts.size) : null);
 }
+const NET_NAMES = { youtube: 'YouTube', tiktok: 'TikTok', kick: 'Kick', facebook: 'Facebook', instagram: 'Instagram', x: 'X' };
 function linkPreview(lp) {
+  if (lp.net && NET_NAMES[lp.net]) return h('a', { class: 'lp soc net-' + lp.net, href: lp.url, 'data-net': lp.net },
+    h('div', { class: 'soc-thumb' + (lp.img ? '' : ' empty') }, lp.img ? h('img', { src: lp.img, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer', onerror: e => e.target.remove() }) : null, h('span', { class: 'soc-play' }, icon('play', 20)), h('span', { class: 'soc-badge' }, NET_NAMES[lp.net])),
+    h('div', null, h('b', null, lp.title || 'Publicación de ' + NET_NAMES[lp.net]), lp.desc ? h('small', null, lp.desc) : null, h('small', { class: 'lp-host' }, 'Se ve aquí en DUNA · puede incluir anuncios de la plataforma')));
   return h('a', { class: 'lp', href: lp.url, target: '_blank', rel: 'noopener noreferrer' }, lp.img ? h('img', { src: lp.img, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer', onerror: e => e.target.remove() }) : null,
     h('div', null, h('b', null, lp.title || lp.url), lp.desc ? h('small', null, lp.desc.slice(0, 140)) : null, h('small', { class: 'lp-host' }, (() => { try { return new URL(lp.url).hostname; } catch { return ''; } })())));
 }

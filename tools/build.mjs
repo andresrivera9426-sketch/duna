@@ -1,6 +1,16 @@
 import { build, transform } from 'esbuild';
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
+// Política de seguridad de contenido: solo scripts propios (y la extensión DUNA Clima del mismo GitHub Pages). Sin SDKs de anuncios ni de rastreo.
+// Los reproductores oficiales de redes (YouTube, TikTok, Kick, Facebook, Instagram, X) van en iframes aislados.
+function cspMeta(html) {
+  const inl = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => `'sha256-${crypto.createHash('sha256').update(m[1]).digest('base64')}'`).join(' ');
+  const csp = [`default-src 'self'`, `script-src 'self' ${inl} https://andresrivera9426-sketch.github.io 'wasm-unsafe-eval'`, `style-src 'self' 'unsafe-inline'`,
+    `img-src 'self' data: blob: https:`, `font-src 'self' data:`, `media-src 'self' data: blob: https: http:`, `connect-src 'self' data: blob: https: wss://jvaepilcxwnfssbxneiu.supabase.co`,
+    `worker-src 'self' blob:`, `frame-src 'self' blob: https:`, `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`].join('; ');
+  return `<meta http-equiv="Content-Security-Policy" content="${csp}">`;
+}
 const V = process.env.DUNA_V || new Date().toISOString().replace(/\D/g, '').slice(0, 12);
 const out = 'docs';
 fs.mkdirSync(out + '/icons', { recursive: true });
@@ -17,7 +27,7 @@ const all = Object.keys(om).filter(f => f.endsWith('.js') && f !== out + '/app.j
 // CSS minificado: styles.css (arranque) y discover.css (solo al abrir Descubrir)
 for (const f of ['styles.css', 'discover.css']) fs.writeFileSync(path.join(out, f), (await transform(fs.readFileSync('web/' + f, 'utf8').replaceAll('__V__', V), { loader: 'css', minify: true, target: ['chrome100', 'safari15'] })).code);
 for (const f of ['index.html', 'manifest.webmanifest', 'sw.js']) fs.writeFileSync(path.join(out, f), fs.readFileSync('web/' + f, 'utf8').replaceAll('__V__', V)
-  .replace('__PRELOAD__', initial.map(c => `<link rel="modulepreload" href="${c}">`).join('\n')).replace('__CHUNKS__', JSON.stringify(all)));
+  .replace('__PRELOAD__', initial.map(c => `<link rel="modulepreload" href="${c}">`).join('\n')).replace('__CHUNKS__', JSON.stringify(all)).replace('__CSP__', f === 'index.html' ? cspMeta(fs.readFileSync('web/index.html', 'utf8')) : ''));
 for (const f of fs.readdirSync('web/icons')) fs.copyFileSync('web/icons/' + f, out + '/icons/' + f);
 fs.mkdirSync(out + '/fonts', { recursive: true });
 for (const f of fs.readdirSync('web/fonts')) fs.copyFileSync('web/fonts/' + f, out + '/fonts/' + f);

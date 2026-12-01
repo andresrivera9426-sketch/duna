@@ -430,7 +430,13 @@ export async function linkPreview(text) {
   const m = text.match(/\bhttps?:\/\/[^\s<]+[^\s<.,;:!?)"']/); if (!m || S.prefs.linkPreview === false) return null;
   try {
     const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 7000);
-    const { data, error } = await sb.functions.invoke('vista-enlace', { body: { url: m[0] }, signal: ctrl.signal }); clearTimeout(t);
+    // Publicaciones de redes (YouTube, TikTok, Kick, Facebook, Instagram, X): tarjeta con reproductor oficial dentro de DUNA
+    const soc = await import('../../shared/reader.js').then(r => r.socialOf(m[0]) && r.NETS[r.socialOf(m[0]).net] ? r.socialOf(m[0]).net : null).catch(() => null);
+    const { data, error } = await sb.functions.invoke('vista-enlace', { body: { url: m[0], ...(soc ? { mode: 'social' } : {}) }, signal: ctrl.signal }); clearTimeout(t);
+    if (soc && !error && data && !data.error) { let img = null; if (data.imageData) img = await shrinkDataUrl(data.imageData, 200, 0.5).catch(() => null); if (img && img.length > 9000) img = await shrinkDataUrl(data.imageData, 120, 0.45).catch(() => null); if (img && img.length > 9000) img = null;
+      const generic = /^(instagram|facebook|tiktok|x)$/i.test((data.title || '').trim());
+      return { url: m[0], net: soc, title: (!generic && data.title || '').slice(0, 120) || null, desc: (data.author || '').slice(0, 80) || null, img }; }
+    if (soc) return { url: m[0], net: soc, title: null, desc: null, img: null };
     if (error || !data?.title) return null;
     let img = null;
     if (data.imageData) img = await shrinkDataUrl(data.imageData, 200, 0.5).catch(() => null);
