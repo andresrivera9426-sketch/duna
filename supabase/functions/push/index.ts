@@ -12,8 +12,12 @@ const lastSelf = new Map<string, number>();
 async function selfTest(req: Request) {
   const jwt = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
   const { data: u } = await sb.auth.getUser(jwt); const uid = u?.user?.id; if (!uid) return json({ error: 'sesión' }, 401);
+  // Límite de 1 prueba cada 20 s por persona; se guarda en la base (cada petición puede caer en otra instancia de la función)
   if (Date.now() - (lastSelf.get(uid) || 0) < 20000) return json({ error: 'espera unos segundos' }, 429);
+  const { data: last } = await sb.from('push_selftest').select('at').eq('user_id', uid).maybeSingle();
+  if (last?.at && Date.now() - new Date(last.at).getTime() < 20000) return json({ error: 'espera unos segundos' }, 429);
   lastSelf.set(uid, Date.now());
+  await sb.from('push_selftest').upsert({ user_id: uid, at: new Date().toISOString() });
   const p = { t: 'msg', ct: 'group', chat: 'duna-test', uid, title: 'DUNA', from: 'Diagnóstico', kind: 'text', body: '✅ Prueba del servidor: tus notificaciones llegan', at: Math.floor(Date.now() / 1000) };
   const { data: subs } = await sb.from('push_subscriptions').select('id, endpoint, p256dh, auth').eq('user_id', uid);
   const web = await Promise.all((subs || []).map(async (t: any) => { try { return (await sendPush(t, JSON.stringify({ ...p, t: 'test' }), cfg, { ttl: 600, urgency: 'high' })).status; } catch { return 0; } }));
