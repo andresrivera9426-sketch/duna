@@ -1,15 +1,31 @@
 // DUNA · envío de notificaciones push (disparado por la base de datos vía pg_net)
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { sendPush } from './webpush.js';
-import { sendNative, fcmCheck, fcmTest } from './native.ts';
+import { sendNative, fcmCheck, fcmTest, fcmSelf } from './native.ts';
 
 const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
 let cfg: Record<string, string> | null = null;
-const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'Content-Type': 'application/json' } });
+const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
+const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'Content-Type': 'application/json', ...CORS } });
+const lastSelf = new Map<string, number>();
+// Diagnóstico desde Ajustes → Notificaciones: la persona (con su sesión) se envía un aviso de prueba por el mismo camino del servidor
+async function selfTest(req: Request) {
+  const jwt = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
+  const { data: u } = await sb.auth.getUser(jwt); const uid = u?.user?.id; if (!uid) return json({ error: 'sesión' }, 401);
+  if (Date.now() - (lastSelf.get(uid) || 0) < 20000) return json({ error: 'espera unos segundos' }, 429);
+  lastSelf.set(uid, Date.now());
+  const p = { t: 'msg', ct: 'group', chat: 'duna-test', uid, title: 'DUNA', from: 'Diagnóstico', kind: 'text', body: '✅ Prueba del servidor: tus notificaciones llegan', at: Math.floor(Date.now() / 1000) };
+  const { data: subs } = await sb.from('push_subscriptions').select('id, endpoint, p256dh, auth').eq('user_id', uid);
+  const web = await Promise.all((subs || []).map(async (t: any) => { try { return (await sendPush(t, JSON.stringify({ ...p, t: 'test' }), cfg, { ttl: 600, urgency: 'high' })).status; } catch { return 0; } }));
+  const native = await fcmSelf(sb, cfg!, uid, p).catch((e: Error) => [{ error: String(e?.message || e) }]);
+  return json({ web, native });
+}
 
 Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') return json({ error: 'método' }, 405);
   if (!cfg) { const { data, error } = await sb.rpc('push_config'); if (error) return json({ error: error.message }, 500); cfg = data; }
+  if (!req.headers.get('x-duna-secret') && new URL(req.url).searchParams.get('self') === '1') return selfTest(req);
   if (!cfg?.push_secret || req.headers.get('x-duna-secret') !== cfg.push_secret) return json({ error: 'no autorizado' }, 401);
   const { kind, id } = await req.json().catch(() => ({}));
   if (kind === 'fcmcheck') return json(await fcmCheck(cfg!));

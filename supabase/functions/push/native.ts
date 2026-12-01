@@ -112,3 +112,19 @@ export async function fcmTest(sb: any, cfg: Record<string, string>, deviceId: st
   const sealed = await seal(data.key, p);
   return await fcmSend(sa, data.fcm_token, { id: String(Date.now()), v: '1', iv: sealed.iv, ct: sealed.ct }, 600, p);
 }
+
+// Prueba iniciada por la propia persona: cada teléfono suyo con FCM recibe un aviso cifrado con su clave (los demás reciben por su conexión propia)
+export async function fcmSelf(sb: any, cfg: Record<string, string>, uid: string, p: any) {
+  const { data: devs } = await sb.from('native_devices').select('id, fcm_token, key, topic').eq('user_id', uid);
+  let sa: any = null; try { sa = JSON.parse(cfg.fcm_sa || ''); } catch { /* sin FCM */ }
+  return await Promise.all((devs || []).map(async (d: any) => {
+    const sealed = await seal(d.key, p);
+    if (sa && d.fcm_token) { const r = await fcmSend(sa, d.fcm_token, { id: String(Date.now()), v: '1', iv: sealed.iv, ct: sealed.ct }, 600, p).catch((e: Error) => ({ error: String(e?.message || e) })); return { device: d.id, via: 'fcm', r }; }
+    const { data: q } = await sb.rpc('native_enqueue', { p_items: [{ device: d.id, data: sealed }] });
+    const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+    const br = await fetch(Deno.env.get('SUPABASE_URL') + '/realtime/v1/api/broadcast', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: key, Authorization: 'Bearer ' + key },
+      body: JSON.stringify({ messages: [{ topic: 'duna-push:' + d.topic, event: 'push', private: false, payload: { id: q?.[0]?.id || 0, ...sealed } }] }) });
+    const r = { broadcast: br.status };
+    return { device: d.id, via: 'propia', r };
+  }));
+}

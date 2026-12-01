@@ -44,6 +44,26 @@ async function get(url: URL, accept: string, max: number) {
   }
   throw new Error('demasiadas redirecciones');
 }
+// ¿El enlace es una descarga (APK, zip, archivo de Drive…)? Solo lee las cabeceras: nombre, tipo y tamaño.
+async function probe(url: URL) {
+  let cur = url;
+  for (let i = 0; i < 5; i++) {
+    const r = await fetch(cur, { redirect: 'manual', signal: AbortSignal.timeout(6000), headers: { 'User-Agent': 'Mozilla/5.0 (Linux; Android 14) DUNA', Accept: '*/*' } });
+    if (r.status >= 300 && r.status < 400 && r.headers.get('location')) { r.body?.cancel(); cur = await safeUrl(new URL(r.headers.get('location')!, cur).toString()); continue; }
+    r.body?.cancel().catch(() => {});
+    const type = (r.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+    const cd = r.headers.get('content-disposition') || '';
+    let name = '';
+    const m5987 = cd.match(/filename\*\s*=\s*(?:UTF-8|utf-8)''([^;]+)/); const mq = cd.match(/filename\s*=\s*"([^"]+)"/) || cd.match(/filename\s*=\s*([^;]+)/);
+    try { name = m5987 ? decodeURIComponent(m5987[1].trim()) : mq ? mq[1].trim() : ''; } catch (_e) { name = mq?.[1] || ''; }
+    if (!name) name = decodeURIComponent(cur.pathname.split('/').pop() || '');
+    const size = +(r.headers.get('content-length') || 0) || null;
+    const apk = type === 'application/vnd.android.package-archive' || /\.apk$/i.test(name);
+    const download = r.ok && (/attachment/i.test(cd) || apk || /^application\/(octet-stream|zip|x-zip|x-rar|x-7z|vnd\.android)/.test(type));
+    return { ok: r.ok, status: r.status, download, apk, name: name.slice(0, 160), type, size, url: cur.toString() };
+  }
+  throw new Error('demasiadas redirecciones');
+}
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') return json({ error: 'método' }, 405);
@@ -51,8 +71,9 @@ Deno.serve(async (req) => {
   const { data: u } = await sb.auth.getUser(token);
   if (!u?.user) return json({ error: 'Inicia sesión' }, 401);
   try {
-    const { url } = await req.json();
+    const { url, mode } = await req.json();
     const target = await safeUrl(String(url).slice(0, 2000));
+    if (mode === 'probe') return json(await probe(target));
     const page = await get(target, 'text/html,application/xhtml+xml', 600_000);
     if (!/html|xml/i.test(page.type)) return json({ title: target.hostname + target.pathname, description: '' });
     const html = new TextDecoder().decode(page.bytes);

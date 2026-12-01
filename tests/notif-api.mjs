@@ -1,0 +1,20 @@
+// Notificaciones (servidor): prueba propia desde Ajustes, límite de frecuencia, sin secreto no se puede disparar el envío general
+import { createClient } from '@supabase/supabase-js';
+import fs from 'node:fs';
+const src = fs.readFileSync(new URL('../src/services/sb.js', import.meta.url), 'utf8');
+const URL_ = src.match(/https:\/\/[a-z0-9]+\.supabase\.co/)[0], KEY = src.match(/sb_publishable_[A-Za-z0-9_-]+/)[0];
+let fails = 0; const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; };
+const sb = createClient(URL_, KEY, { auth: { persistSession: false } });
+const { error } = await sb.auth.signInWithPassword({ email: 'prueba_ia_a_mwehcbaf@usuarios.duna.app', password: 'Duna-Prueba-2026!' });
+ok(!error, 'Inicio de sesión de prueba');
+const tok = (await sb.auth.getSession()).data.session.access_token;
+const call = (q, body, auth = true) => fetch(URL_ + '/functions/v1/push' + q, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: KEY, ...(auth ? { Authorization: 'Bearer ' + tok } : {}) }, body: JSON.stringify(body) });
+let r = await call('?self=1', {}); const j = await r.json(); console.log(JSON.stringify(j).slice(0, 300));
+ok(r.status === 200 && Array.isArray(j.web) && Array.isArray(j.native), 'Prueba propia responde con el resultado por vía (web/teléfono)');
+r = await call('?self=1', {}); ok(r.status === 429, 'Segunda prueba inmediata: limitada (429)');
+r = await call('', { kind: 'msg', id: '00000000-0000-0000-0000-000000000000' }); ok(r.status === 401, 'Sin el secreto del servidor no se puede disparar el envío general (401)');
+r = await call('?self=1', {}, false); ok(r.status === 401 || r.status === 429, 'Sin sesión no hay prueba propia');
+const { error: qe } = await sb.from('quiet_hours').upsert({ user_id: (await sb.auth.getUser()).data.user.id, enabled: false, start_min: 1350, end_min: 390, tz: 'America/Bogota' });
+ok(!qe, 'Modo descanso: la persona guarda su horario (RLS propia) ' + (qe?.message || ''));
+const { data: others } = await sb.from('quiet_hours').select('user_id'); ok((others || []).length <= 1, 'Modo descanso: solo ve su propia fila');
+console.log(fails ? fails + ' FALLO(S)' : 'TODO OK'); process.exit(fails ? 1 : 0);

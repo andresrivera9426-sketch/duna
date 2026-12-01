@@ -30,7 +30,95 @@ public class DunaNativePlugin extends Plugin {
     static JSObject pendingShare;
     static String pendingChat, pendingCall;
 
-    @Override public void load() { inst = this; Notifier.channels(getContext()); }
+    @Override public void load() {
+        inst = this; Notifier.channels(getContext());
+        // Cualquier descarga que pida la WebView (enlace con Content-Disposition: attachment, .apk…) va al gestor de descargas de Android
+        try {
+            getActivity().runOnUiThread(() -> getBridge().getWebView().setDownloadListener((url, ua, cd, mime, len) -> {
+                if (url == null || !url.startsWith("https://")) return;
+                String name = android.webkit.URLUtil.guessFileName(url, cd, mime);
+                try { startDownload(url, name, mime, true); } catch (Exception ignored) { }
+            }));
+        } catch (Exception ignored) { }
+    }
+
+    // ===== Descargas e instalación de APK (1.0.10) =====
+    static final String APK_MIME = "application/vnd.android.package-archive";
+    private final android.os.Handler dlH = new android.os.Handler(android.os.Looper.getMainLooper());
+    private java.io.File pendingInstall;
+
+    @PluginMethod public void downloadFile(PluginCall call) {
+        String url = call.getString("url");
+        if (url == null || !url.startsWith("https://")) { call.reject("url inválida"); return; }
+        try {
+            long id = startDownload(url, call.getString("name"), call.getString("mime"), call.getBoolean("install", true));
+            JSObject o = new JSObject(); o.put("id", id); call.resolve(o);
+        } catch (Exception e) { call.reject(e.getMessage()); }
+    }
+    private long startDownload(String url, String name, String mime, boolean install) {
+        if (name == null || name.isEmpty()) name = android.webkit.URLUtil.guessFileName(url, null, mime);
+        name = name.replaceAll("[\\/:*?\"<>|\\p{Cntrl}]", "_");
+        if (name.length() > 120) name = name.substring(name.length() - 120);
+        boolean apk = name.toLowerCase(java.util.Locale.ROOT).endsWith(".apk") || APK_MIME.equals(mime);
+        if (apk) { mime = APK_MIME; if (!name.toLowerCase(java.util.Locale.ROOT).endsWith(".apk")) name = name + ".apk"; }
+        android.app.DownloadManager dm = (android.app.DownloadManager) getContext().getSystemService(Context.DOWNLOAD_SERVICE);
+        android.app.DownloadManager.Request r = new android.app.DownloadManager.Request(Uri.parse(url))
+            .setTitle(name).setDescription(apk ? "App para instalar · DUNA" : "Descarga desde DUNA")
+            .setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+        if (mime != null && !mime.isEmpty() && !"application/octet-stream".equals(mime)) r.setMimeType(mime);
+        String ck = android.webkit.CookieManager.getInstance().getCookie(url); if (ck != null) r.addRequestHeader("Cookie", ck);
+        if (apk) {
+            java.io.File old = new java.io.File(getContext().getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS), name);
+            if (old.exists()) old.delete();
+            r.setDestinationInExternalFilesDir(getContext(), android.os.Environment.DIRECTORY_DOWNLOADS, name);
+        } else r.setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, name);
+        long id = dm.enqueue(r);
+        poll(dm, id, name, apk && install);
+        return id;
+    }
+    private void poll(android.app.DownloadManager dm, long id, String name, boolean install) {
+        dlH.postDelayed(new Runnable() { @Override public void run() {
+            JSObject o = new JSObject(); o.put("id", id); o.put("name", name);
+            try (android.database.Cursor c = dm.query(new android.app.DownloadManager.Query().setFilterById(id))) {
+                if (c == null || !c.moveToFirst()) { o.put("status", "cancelled"); notifyListeners("download", o); return; }
+                int st = c.getInt(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_STATUS));
+                o.put("done", c.getLong(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)));
+                o.put("total", c.getLong(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_TOTAL_SIZE_BYTES)));
+                if (st == android.app.DownloadManager.STATUS_SUCCESSFUL) {
+                    String local = c.getString(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_LOCAL_URI));
+                    o.put("status", "success"); notifyListeners("download", o);
+                    if (install && local != null) installApk(new java.io.File(Uri.parse(local).getPath()));
+                    return;
+                }
+                if (st == android.app.DownloadManager.STATUS_FAILED) { o.put("status", "failed"); o.put("reason", c.getInt(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_REASON))); notifyListeners("download", o); return; }
+                o.put("status", st == android.app.DownloadManager.STATUS_PAUSED ? "paused" : st == android.app.DownloadManager.STATUS_PENDING ? "pending" : "running");
+                notifyListeners("download", o);
+            } catch (Exception e) { o.put("status", "failed"); o.put("reason", e.getMessage()); notifyListeners("download", o); return; }
+            dlH.postDelayed(this, 400);
+        } }, 250);
+    }
+    private void installApk(java.io.File f) {
+        JSObject o = new JSObject(); o.put("name", f.getName());
+        if (Build.VERSION.SDK_INT >= 26 && !getContext().getPackageManager().canRequestPackageInstalls()) {
+            pendingInstall = f; o.put("status", "permission"); notifyListeners("download", o);
+            try { getContext().startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getContext().getPackageName())).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception ignored) { }
+            return;
+        }
+        try {
+            Uri u = androidx.core.content.FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", f);
+            Intent i = new Intent(Intent.ACTION_VIEW).setDataAndType(u, APK_MIME).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(i); o.put("status", "installer");
+        } catch (Exception e) { o.put("status", "failed"); o.put("reason", e.getMessage()); }
+        notifyListeners("download", o);
+    }
+    @Override protected void handleOnResume() {
+        super.handleOnResume();
+        if (pendingInstall != null && (Build.VERSION.SDK_INT < 26 || getContext().getPackageManager().canRequestPackageInstalls())) { java.io.File f = pendingInstall; pendingInstall = null; installApk(f); }
+    }
+    @PluginMethod public void openInstallSettings(PluginCall call) {
+        try { getContext().startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getContext().getPackageName())).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); call.resolve(); }
+        catch (Exception e) { call.reject(e.getMessage()); }
+    }
 
     static boolean pendingAnswer = false;
     static void emitOpen(String chat, String call) { emitOpen(chat, call, false); }
@@ -76,6 +164,8 @@ public class DunaNativePlugin extends Plugin {
         o.put("connected", PushService.connected);
         o.put("sdk", Build.VERSION.SDK_INT);
         o.put("version", BuildConfig.VERSION_NAME);
+        o.put("dl", 2); // 1.0.10+: descargas con progreso e instalador de APK
+        o.put("canInstall", Build.VERSION.SDK_INT < 26 || getContext().getPackageManager().canRequestPackageInstalls());
         o.put("brand", Build.MANUFACTURER == null ? "" : Build.MANUFACTURER.toLowerCase(java.util.Locale.ROOT));
         o.put("reply", Store.reply(getContext()) != null);
         call.resolve(o);
@@ -145,17 +235,8 @@ public class DunaNativePlugin extends Plugin {
     @PluginMethod public void downloadApk(PluginCall call) {
         String url = call.getString("url"), name = call.getString("name", "DUNA.apk");
         if (url == null || !url.startsWith("https://")) { call.reject("url inválida"); return; }
-        name = name.replaceAll("[^A-Za-z0-9._-]", "_");
-        try {
-            android.app.DownloadManager dm = (android.app.DownloadManager) getContext().getSystemService(Context.DOWNLOAD_SERVICE);
-            android.app.DownloadManager.Request r = new android.app.DownloadManager.Request(Uri.parse(url))
-                .setTitle("DUNA " + call.getString("version", "")).setDescription("Nueva versión de la app DUNA")
-                .setMimeType("application/vnd.android.package-archive")
-                .setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                .setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, name);
-            long id = dm.enqueue(r);
-            JSObject o = new JSObject(); o.put("id", id); o.put("via", "downloads"); call.resolve(o);
-        } catch (Exception e) {
+        try { long id = startDownload(url, name, APK_MIME, true); JSObject o = new JSObject(); o.put("id", id); o.put("via", "downloads"); call.resolve(o); }
+        catch (Exception e) {
             try { Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url)); i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); getContext().startActivity(i); JSObject o = new JSObject(); o.put("via", "browser"); call.resolve(o); }
             catch (Exception e2) { call.reject(e2.getMessage()); }
         }
