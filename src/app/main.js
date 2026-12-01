@@ -93,12 +93,17 @@ export function renderSide() {
   updateBadges();
 }
 // Descubrir: contenedor de módulos (estados, comunidades y, más adelante, noticias, videos, radio, juegos, mini-apps)
+let modScroll = 0;
 function renderDiscover(side, mod) {
   side.append(sideHeader('Descubrir', []),
     h('div', { class: 'modules', role: 'tablist', 'aria-label': 'Secciones de Descubrir' }, MODULES.map(m => h('button', {
       class: 'mod' + (m.id === mod.id ? ' on' : '') + (m.soon ? ' soon' : ''), role: 'tab', 'aria-selected': String(m.id === mod.id), dataset: m.soon ? {} : { tab: m.id },
       disabled: m.soon ? true : null, title: m.soon ? m.label + ' · próximamente' : m.label, onclick: () => !m.soon && setTab(m.id) },
       h('span', { class: 'mod-ic' }, icon(m.icon, 20)), h('small', null, m.label), m.soon ? h('em', null, 'Pronto') : null))));
+  // La barra se vuelve a pintar al cambiar de sección: conserva el desplazamiento y centra la sección elegida
+  const bar = side.querySelector('.modules');
+  if (bar) { bar.scrollLeft = modScroll; bar.addEventListener('scroll', () => { modScroll = bar.scrollLeft; }, { passive: true });
+    requestAnimationFrame(() => { const on = bar.querySelector('.mod.on'); if (!on) return; const l = on.offsetLeft - (bar.clientWidth - on.offsetWidth) / 2; bar.scrollTo({ left: Math.max(0, l), behavior: Math.abs(bar.scrollLeft - l) > 4 ? 'smooth' : 'auto' }); }); }
   const box = h('div', { class: 'mod-body' }); side.append(box);
   mod.render(box, (title, actions) => h('header', { class: 'mod-head' }, h('h2', null, title), h('div', { class: 'acts' }, actions)));
 }

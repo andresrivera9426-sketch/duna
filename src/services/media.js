@@ -33,20 +33,62 @@ export function tinyThumb(src) {
   t.getContext('2d').drawImage(src, 0, 0, t.width, t.height);
   return t.toDataURL('image/jpeg', 0.5);
 }
-export function videoInfo(file) {
+// Datos del video para la burbuja. Nunca falla ni bloquea el envío: si el WebView no puede decodificar el video
+// (p. ej. HEVC/H.265 sin decodificador) o tarda, se envía sin miniatura y la burbuja muestra un póster genérico.
+export function videoInfo(file, ms = 8000) {
   return new Promise(res => {
-    const v = document.createElement('video'); v.preload = 'metadata'; v.muted = true; v.playsInline = true;
-    const url = URL.createObjectURL(file); v.src = url;
-    const done = (x) => { URL.revokeObjectURL(url); res(x); };
-    v.onloadeddata = () => { v.currentTime = Math.min(0.5, (v.duration || 1) / 3); };
-    v.onseeked = () => {
-      const c = document.createElement('canvas'), s = Math.min(1, 480 / Math.max(v.videoWidth, v.videoHeight));
-      c.width = Math.max(1, v.videoWidth * s); c.height = Math.max(1, v.videoHeight * s); c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
-      previewBlob(c).then(pv => done({ w: v.videoWidth, h: v.videoHeight, dur: v.duration, thumb: tinyThumb(c), poster: c.toDataURL('image/jpeg', 0.6), pv }));
+    let fin = false; const v = document.createElement('video'); v.preload = 'metadata'; v.muted = true; v.playsInline = true;
+    const url = URL.createObjectURL(file);
+    const done = (x) => { if (fin) return; fin = true; clearTimeout(t); try { v.removeAttribute('src'); v.load(); } catch {} URL.revokeObjectURL(url); res(x); };
+    const meta = () => ({ w: v.videoWidth || 0, h: v.videoHeight || 0, dur: isFinite(v.duration) ? v.duration : 0, decodable: !!v.videoWidth });
+    v.onloadeddata = () => { try { v.currentTime = Math.min(0.5, (v.duration || 1) / 3); } catch { done(meta()); } };
+    v.onseeked = async () => {
+      try {
+        if (!v.videoWidth) return done(meta());
+        const c = document.createElement('canvas'), s = Math.min(1, 480 / Math.max(v.videoWidth, v.videoHeight));
+        c.width = Math.max(1, v.videoWidth * s); c.height = Math.max(1, v.videoHeight * s); c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+        const pv = await Promise.race([previewBlob(c), new Promise(r => setTimeout(() => r(null), 3000))]).catch(() => null);
+        done({ ...meta(), thumb: tinyThumb(c), poster: c.toDataURL('image/jpeg', 0.6), pv });
+      } catch { done(meta()); }
     };
-    v.onerror = () => done({ w: 0, h: 0, dur: 0 });
-    setTimeout(() => done({ w: v.videoWidth || 0, h: v.videoHeight || 0, dur: v.duration || 0 }), 6000);
+    v.onerror = () => done(meta());
+    const t = setTimeout(() => done(meta()), ms);
+    v.src = url;
   });
+}
+/** Comprime un video en el teléfono (sin servidor) para que quepa en el límite: lo reproduce en silencio a 720p
+ *  y lo vuelve a grabar con MediaRecorder al bitrate necesario. Tarda lo que dura el video. onprogress(0..1). */
+export async function compressVideo(file, { maxBytes = LIMITS.video * 0.92, maxSide = 720, onprogress, signal } = {}) {
+  if (typeof MediaRecorder === 'undefined') throw new Error('Este teléfono no puede comprimir videos');
+  const url = URL.createObjectURL(file);
+  const v = document.createElement('video'); v.src = url; v.playsInline = true; v.preload = 'auto';
+  try {
+    await new Promise((res, rej) => { v.onloadedmetadata = res; v.onerror = () => rej(new Error('No se pudo leer el video (formato no compatible, p. ej. HEVC)')); setTimeout(() => rej(new Error('El video no carga')), 15000); });
+    const dur = v.duration; if (!isFinite(dur) || dur <= 0 || !v.videoWidth) throw new Error('No se pudo leer el video (formato no compatible, p. ej. HEVC)');
+    const s = Math.min(1, maxSide / Math.min(v.videoWidth, v.videoHeight));
+    const W = Math.round(v.videoWidth * s / 2) * 2, H = Math.round(v.videoHeight * s / 2) * 2;
+    const total = Math.floor(maxBytes * 8 / dur); const aBps = 64000; const vBps = Math.max(250000, Math.min(2500000, total - aBps));
+    const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
+    const stream = c.captureStream(30);
+    let ac = null; try { ac = new AudioContext(); const src = ac.createMediaElementSource(v); const dst = ac.createMediaStreamDestination(); src.connect(dst); dst.stream.getAudioTracks().forEach(t => stream.addTrack(t)); await ac.resume(); } catch { ac = null; v.muted = true; }
+    const types = ['video/mp4;codecs=avc1.42E01F,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp8,opus', 'video/webm'];
+    const mime = types.find(t => MediaRecorder.isTypeSupported(t)); if (!mime) throw new Error('Este teléfono no puede comprimir videos');
+    const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: vBps, audioBitsPerSecond: aBps });
+    const chunks = []; rec.ondataavailable = e => e.data.size && chunks.push(e.data);
+    const stopped = new Promise(r => { rec.onstop = r; });
+    let raf = 0; const draw = () => { g.drawImage(v, 0, 0, W, H); onprogress?.(Math.min(0.99, v.currentTime / dur)); raf = v.requestVideoFrameCallback ? v.requestVideoFrameCallback(draw) : requestAnimationFrame(draw); };
+    const abort = () => { try { v.pause(); rec.state !== 'inactive' && rec.stop(); } catch {} };
+    signal?.addEventListener('abort', abort, { once: true });
+    v.currentTime = 0; await v.play(); rec.start(1000); draw();
+    await new Promise(r => { v.onended = r; signal?.addEventListener('abort', r, { once: true }); });
+    rec.stop(); await stopped; v.cancelVideoFrameCallback?.(raf); cancelAnimationFrame(raf); ac?.close().catch(() => {});
+    if (signal?.aborted) throw Object.assign(new Error('Cancelado'), { name: 'AbortError' });
+    const type = mime.split(';')[0]; const out = new Blob(chunks, { type });
+    if (!out.size) throw new Error('La compresión no produjo video');
+    if (out.size > LIMITS.video) throw new Error(`Aun comprimido pesa ${(out.size / 1048576).toFixed(1)} MB (máx. 16 MB): recórtalo o envíalo como documento`);
+    onprogress?.(1);
+    return new File([out], file.name.replace(/\.[^.]+$/, '') + (type === 'video/mp4' ? '.mp4' : '.webm'), { type });
+  } finally { URL.revokeObjectURL(url); try { v.pause(); v.removeAttribute('src'); v.load(); } catch {} }
 }
 export function audioDuration(file) {
   return new Promise(res => { const a = new Audio(); const u = URL.createObjectURL(file); a.src = u; a.onloadedmetadata = () => { res(isFinite(a.duration) ? a.duration : 0); URL.revokeObjectURL(u); }; a.onerror = () => res(0); });

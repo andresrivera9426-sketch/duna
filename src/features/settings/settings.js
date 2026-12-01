@@ -136,6 +136,8 @@ async function nativeNotifSheet() {
     h('label', { class: 'switch' }, pv, h('span', null, 'Mostrar vista previa')),
     h('p', { class: 'fine' }, 'Con la vista previa activa verás quién escribe y el texto (también en la pantalla de bloqueo), y podrás tocar “Responder” o “Marcar como leído” sin abrir DUNA.'),
     h('button', { class: 'btn ghost', onclick: () => N.Duna.testNotification() }, 'Probar notificación'),
+    h('button', { class: 'btn ghost', id: 'notif-diag', onclick: () => import('./notifdiag.js').then(m => m.diagSheet()) }, '🩺 Diagnóstico de notificaciones'),
+    h('button', { class: 'btn ghost', id: 'notif-quiet', onclick: () => import('./notifdiag.js').then(m => m.quietSheet()) }, '🌙 Modo descanso'),
     h('button', { class: 'btn ghost', onclick: () => N.Duna.openSettings() }, 'Ajustes de notificaciones de Android (sonido, vibración)'),
     h('button', { class: 'btn ghost', onclick: () => N.Duna.openAutostart() }, 'Inicio automático / apps protegidas del fabricante'),
     h('p', { class: 'fine' }, brandTip(i.brand)),
@@ -159,6 +161,8 @@ function notifSheet() {
     h('label', { class: 'switch' }, pu, h('span', null, 'Notificaciones push con la app cerrada (mensajes y llamadas)')),
     h('label', { class: 'switch' }, snd, h('span', null, 'Sonidos en la app')), h('label', { class: 'switch' }, pv, h('span', null, 'Mostrar vista previa')),
     h('button', { class: 'btn ghost', onclick: () => navigator.serviceWorker?.ready.then(r => r.showNotification('DUNA', { body: 'Así se verán tus notificaciones', icon: 'icons/icon-192.png' })).catch(() => toast('No disponible')) }, 'Probar notificación'),
+    h('button', { class: 'btn ghost', id: 'notif-diag', onclick: () => import('./notifdiag.js').then(m => m.diagSheet()) }, '🩺 Diagnóstico de notificaciones'),
+    h('button', { class: 'btn ghost', id: 'notif-quiet', onclick: () => import('./notifdiag.js').then(m => m.quietSheet()) }, '🌙 Modo descanso'),
     h('p', { class: 'fine' }, 'Push usa el servicio de notificaciones de tu navegador (Web Push con VAPID). En los chats cifrados 1:1 el servidor solo envía el texto cifrado y tu dispositivo lo descifra para mostrar la vista previa. En iPhone/iPad funciona solo si instalas DUNA en la pantalla de inicio (iOS 16.4 o superior). Los chats silenciados no envían push.')));
 }
 async function storageSheet() {

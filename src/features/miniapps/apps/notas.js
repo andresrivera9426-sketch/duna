@@ -20,6 +20,12 @@ function webSchedule(n) {
   if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission();
   webTimers.set(n.nid, setTimeout(() => { if ('Notification' in window && Notification.permission === 'granted') navigator.serviceWorker?.ready.then(r => r.showNotification('⏰ Recordatorio', { body: n.text, tag: 'nota-' + n.nid })).catch(() => {}); toast('⏰ ' + n.text, 8000); }, ms));
 }
+/** Recordatorio creado desde un chat (IA DUNA lo detecta en "mañana a las 3"): se guarda en Notas y avisa a la hora. */
+export async function addReminder(text, at) {
+  const n = { id: crypto.randomUUID(), nid: nid(), text: text.slice(0, 300), at: new Date(at).toISOString(), created: Date.now(), done: false, from: 'chat' };
+  save([n, ...all()]); await schedule(n); return n;
+}
+export const reminders = () => all().filter(n => n.at && !n.done);
 async function unschedule(n) { clearTimeout(webTimers.get(n.nid)); await LN()?.cancel({ notifications: [{ id: n.nid }] }).catch(() => {}); }
 /** Crea una nota con recordatorio desde otra parte de DUNA (p. ej. DUNA Clima). */
 export async function addNote(text, at) {

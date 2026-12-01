@@ -149,7 +149,7 @@ function mediaBlock(m) {
   }
   if (m.view_once) return h('div', { class: 'vo-pill done' }, icon('eye1', 20), (m.kind === 'image' ? 'Foto' : 'Video') + ' de una vista' + (S.vo.has(m.id) ? ' · abierta' : ''));
   const isVid = m.kind === 'video', usePv = !!(md.pv || m._localPv);
-  const box = h('div', { class: 'media' + (isVid ? ' vid' : '') + (md.thumb ? ' ph' : ''), style: { aspectRatio: `${w} / ${hh}`, maxHeight: '340px', width: Math.min(300, 300 / Math.max(1, ratio)) + 'px', backgroundImage: md.thumb ? `url(${md.thumb})` : 'none' } });
+  const box = h('div', { class: 'media' + (isVid ? ' vid' : '') + (md.thumb ? ' ph' : '') + (isVid && !md.thumb && !usePv ? ' nothumb' : ''), style: { aspectRatio: `${w} / ${hh}`, maxHeight: '340px', width: Math.min(300, 300 / Math.max(1, ratio)) + 'px', backgroundImage: md.thumb ? `url(${md.thumb})` : 'none' } });
   if (m.kind === 'gif') box.classList.add('gif');
   // Miniatura difuminada al instante; la vista previa liviana se pide solo cuando la burbuja se acerca a la pantalla.
   // Los videos nunca se descargan para dibujar la burbuja: play y duración aparecen de una.
@@ -170,6 +170,7 @@ async function inlinePlay(m, box) {
   try {
     const u = await mediaUrl(m, 'full', p => { ring.classList.remove('spin'); ring.style.setProperty('--p', Math.round(p * 100)); });
     const v = h('video', { src: u, playsInline: true, class: 'vinline', preload: 'auto' }); box._v = v; box.append(v); ring.remove();
+    if (box.classList.contains('nothumb')) v.addEventListener('loadeddata', () => { try { const c = document.createElement('canvas'); c.width = 240; c.height = Math.round(240 * v.videoHeight / Math.max(1, v.videoWidth)); c.getContext('2d').drawImage(v, 0, 0, c.width, c.height); box.style.backgroundImage = `url(${c.toDataURL('image/jpeg', 0.6)})`; box.classList.remove('nothumb'); } catch {} }, { once: true });
     v.addEventListener('ended', () => { v.remove(); box._v = null; if (pb) pb.hidden = false; });
     v.play().catch(() => { v.muted = true; v.play().catch(() => {}); });
   } catch { ring.remove(); if (pb) pb.hidden = false; toast('No se pudo cargar el video'); }
@@ -178,6 +179,7 @@ function upOverlay(m) {
   if (m._failed && m._retry) return h('button', { class: 'up-retry', 'aria-label': 'Reintentar envío', onclick: e => { e.stopPropagation(); m._retry(); } }, icon('rotate', 22), h('small', null, 'Reintentar'));
   const p = Math.round((m._up?.p || 0) * 100);
   return h('div', { class: 'up-ov' }, h('span', { class: 'up-ring' + (m._up?.st === 'prep' || !p ? ' spin' : ''), style: { '--p': p }, dataset: { p: p + '%' } }),
+    m._up?.st === 'zip' ? h('small', { class: 'up-lbl' }, 'Comprimiendo…') : null,
     m._cancel ? h('button', { class: 'up-x', 'aria-label': 'Cancelar envío', onclick: e => { e.stopPropagation(); m._cancel(); } }, icon('x', 18)) : null);
 }
 export function shareHow(m) {

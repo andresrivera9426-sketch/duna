@@ -33,6 +33,11 @@ function latLon(u) {
 export function openLink(url, extra = {}) {
   if (!/^https?:\/\//i.test(url || '')) return;
   try { const u = new URL(url); if (u.origin === location.origin && u.pathname === location.pathname && u.hash) { location.hash = u.hash; return; } } catch {}
+  // Enlaces de descarga (APK, Drive, zip…): se revisan y se descargan; si resulta ser una página, se abre el lector
+  if (!extra.noDownload && /\.(apk|xapk|apks|zip|rar|7z|tar|gz|exe|msi|dmg|iso|bin)(\?|#|$)|(drive|docs)\.google\.com\/(file\/d\/|uc\b|open\b)|drive\.usercontent\.google\.com|[?&](dl|download)=1\b|\/download\b/i.test(url)) return import('./download.js').then(async d => {
+    if (d.maybeDownload(url)) { const t = toast('Revisando el enlace…', 2500); const done = await d.handleDownload(url); t?.remove?.(); if (done) return null; }
+    return openContent({ kind: kindOf(url) || 'page', url, ...extra });
+  });
   return openContent({ kind: kindOf(url) || 'page', url, ...extra });
 }
 

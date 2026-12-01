@@ -1,7 +1,7 @@
 import { sb, rpc } from '../../services/sb.js';
 import { h, $, icon, btn, menu, toast, sheet, fmtDur, fmtSize, debounce } from '../../shared/ui.js';
 import { S, sendMessage, previewText, nameOf, chatTitle, encryptFor, isE2E, findMsg, emit, upsertMsg } from '../../services/state.js';
-import { compressImage, videoInfo, audioDuration, uploadXHR, uploadToChat, VoiceRecorder, LIMITS } from '../../services/media.js';
+import { compressImage, compressVideo, videoInfo, audioDuration, uploadXHR, uploadToChat, VoiceRecorder, LIMITS } from '../../services/media.js';
 import { quoteBlock } from './bubbles.js';
 import { sendTyping, renderMsgs, emojiSheet } from './chat.js';
 import { STICKERS, stickerUrl, EMOJI, recentEmoji } from '../../shared/stickers.js';
@@ -10,6 +10,10 @@ import { avatar } from '../../shared/people.js';
 import { QUICK_REPLIES, scheduleSheet } from './extras.js';
 import { iaMention, iaAvatar } from '../ia/ia-lite.js';
 import { pdfPages } from '../../shared/doctype.js';
+import { on } from '../../services/state.js';
+const _pred = () => import('../ia/predict.js');
+let predRefresh = null;
+on('msgs', id => { if (id === S.current) predRefresh?.(); });
 const _m9922 = () => import('../ia/ia.js');
 const iaConsent = (...a) => _m9922().then(m => m.iaConsent(...a));
 const iaReplyInChat = (...a) => _m9922().then(m => m.iaReplyInChat(...a));
@@ -39,6 +43,7 @@ export function composer(c) {
   ta.addEventListener('input', () => {
     ta.style.height = 'auto'; ta.style.height = Math.min(Math.max(150, innerHeight * 0.4), ta.scrollHeight) + 'px'; wrap.classList.toggle('typing', !!ta.value); updateBtn(); if (ta.value) sendTyping('text');
     saveDraft(c.id, ta.value); if (!quickCheck(mention)) mentionCheck(c, mention);
+    predSoon();
   });
   ta.addEventListener('keydown', e => {
     if (e.key === 'Enter' && !e.shiftKey && (S.prefs.enterSend !== false) && !matchMedia('(pointer:coarse)').matches) { e.preventDefault(); submit(); }
@@ -59,6 +64,7 @@ export function composer(c) {
       return;
     }
     const r = reply; clearExtra(); ta.value = ''; ta.style.height = 'auto'; updateBtn(); saveDraft(c.id, '');
+    _pred().then(P => { P.learn(text); predRefresh?.(); });
     const meta = r ? { rq: { sender_id: r.sender_id, kind: r.kind, body: (r.body || '').slice(0, 200) } } : null;
     const lp = await linkPreview(text);
     const wantIA = iaMention(text) && await iaConsent();
@@ -78,7 +84,41 @@ export function composer(c) {
   // Un solo botón "+" agrupa adjuntos, cámara e IA DUNA: el cuadro de texto ocupa casi todo el ancho
   const attachB = btn('plus', 'Adjuntar', () => attachMenu(c)); attachB.classList.add('plus-btn');
   const sugBox = h('div', { id: 'ia-sugbox' });
-  wrap.append(panel, mention, sugBox, extra, h('div', { class: 'comp-row' }, attachB, h('div', { class: 'comp-box' }, ta, emojiB), sendB));
+  const predBox = h('div', { class: 'pred-bar', id: 'pred-bar', role: 'toolbar', 'aria-label': 'Sugerencias de IA DUNA' });
+  // IA DUNA predictiva (en el teléfono, sin cuota): completa palabras, propone la siguiente, respuestas rápidas y recordatorios
+  let predQ = 0;
+  const predSoon = () => { if (predQ) return; predQ = requestAnimationFrame(() => { predQ = 0; paintPred(); }); };
+  const pick = (fn) => e => { e.preventDefault(); fn(); ta.focus({ preventScroll: true }); ta.dispatchEvent(new Event('input')); };
+  const paintPred = async () => {
+    if (!wrap.isConnected && predBox.childElementCount) return;
+    const P = await _pred(); const v = ta.value, before = v.slice(0, ta.selectionStart ?? v.length);
+    const chips = [];
+    if (editing) { predBox.replaceChildren(); return; }
+    if (v.trim()) {
+      const rem = P.detectReminder(v);
+      if (rem) chips.push(h('button', { class: 'chip pred rem', type: 'button', onpointerdown: e => e.preventDefault(), onclick: () => remind(v.trim(), rem) }, '⏰ Recordar ' + rem.label));
+      for (const s of P.predict(before)) chips.push(h('button', { class: 'chip pred', type: 'button', onpointerdown: e => e.preventDefault(), onclick: pick(() => {
+        const pos = ta.selectionStart ?? v.length; const start = pos - s.partial.length; ta.value = v.slice(0, start) + s.word + ' ' + v.slice(pos); ta.selectionStart = ta.selectionEnd = start + s.word.length + 1; }) }, s.word));
+    } else {
+      const list = S.msgs.get(c.id) || []; const last = list[list.length - 1];
+      if (last && last.sender_id !== S.user.id && last.sender_id && !last.deleted_for_all && Date.now() - new Date(last.created_at) < 36e5 * 24) {
+        const rem = last.body && P.detectReminder(last.body);
+        if (rem) chips.push(h('button', { class: 'chip pred rem', type: 'button', onclick: () => remind(last.body, rem) }, '⏰ Recordar ' + rem.label));
+        for (const s of P.smartReplies(last)) chips.push(h('button', { class: 'chip pred', type: 'button', onpointerdown: e => e.preventDefault(), onclick: pick(() => { ta.value = s; }) }, s));
+        if (S.prefs?.ia?.replies !== false) chips.push(h('button', { class: 'chip pred ia-more', type: 'button', title: 'Más respuestas con IA DUNA (usa tu cuota)', onclick: () => { predBox.replaceChildren(); showSuggestions(c); } }, '✦ Más'));
+      }
+    }
+    predBox.replaceChildren(...(chips.length ? [h('span', { class: 'pred-ia', title: 'IA DUNA en tu teléfono: aprende solo de lo que escribes y no sale de este dispositivo', 'aria-hidden': 'true' }, '✦'), ...chips] : []));
+  };
+  const remind = async (text, rem) => {
+    const N = await import('../miniapps/apps/notas.js');
+    await N.addReminder((chatTitle(c) ? chatTitle(c) + ': ' : '') + text, rem.at);
+    toast('⏰ Te recuerdo ' + rem.label + ' · está en Notas y recordatorios'); predBox.querySelector('.rem')?.remove();
+  };
+  predRefresh = () => predSoon();
+  ta.addEventListener('click', predSoon); ta.addEventListener('focus', predSoon);
+  (window.requestIdleCallback || (f => setTimeout(f, 300)))(() => _pred().then(P => { P.learnFrom(S.msgs.get(c.id)); predSoon(); }));
+  wrap.append(panel, mention, predBox, sugBox, extra, h('div', { class: 'comp-row' }, attachB, h('div', { class: 'comp-box' }, ta, emojiB), sendB));
   const draft = localStorage.getItem('duna-draft:' + c.id); if (draft) { ta.value = draft; setTimeout(() => ta.dispatchEvent(new Event('input')), 0); }
   updateBtn();
   return wrap;
@@ -189,7 +229,7 @@ function pickFiles(accept, capture, as, src = 'galeria') {
 export async function attachFiles(files, as, src = 'otra-app') {
   const c = S.chats.get(S.current); if (!c || !files.length) return;
   const items = files.slice(0, 10).map(f => ({ src, file: f, kind: as || (f.type === 'image/gif' ? 'gif' : f.type.startsWith('image/') ? 'image' : f.type.startsWith('video/') ? 'video' : f.type.startsWith('audio/') ? 'audio' : 'document') }));
-  for (const it of items) { if (it.file.size > (LIMITS[it.kind] || LIMITS.document) && it.kind !== 'image') { toast(`“${it.file.name}” supera ${fmtSize(LIMITS[it.kind] || LIMITS.document)}`); return; } }
+  for (const it of items) { if (it.file.size > (LIMITS[it.kind] || LIMITS.document) && it.kind !== 'image' && !(it.kind === 'video' && it.file.size < 600 * 1048576)) { toast(`“${it.file.name}” supera ${fmtSize(LIMITS[it.kind] || LIMITS.document)}`); return; } }
   const visual = items.every(i => ['image', 'video', 'gif'].includes(i.kind));
   let s; const cap = h('textarea', { rows: 2, placeholder: 'Añade un comentario…', maxlength: 2000 });
   const vo = h('input', { type: 'checkbox', id: 'vo-toggle' }); const hd = h('input', { type: 'checkbox', id: 'hd-toggle' });
@@ -205,7 +245,7 @@ export async function attachFiles(files, as, src = 'otra-app') {
         items.length > 1 ? btn('x', 'Quitar ' + it.file.name, () => { URL.revokeObjectURL(it._u); items.splice(k, 1); if (!items.length) return s.close(); draw(); }) : null));
     });
     const big = items.filter(i => i.kind === 'video' && i.file.size > 8e6);
-    note.textContent = big.length ? `Video de ${fmtSize(big[0].file.size)}: DUNA lo envía tal cual (máx. ${fmtSize(LIMITS.video)}). Con datos móviles puede tardar; graba en 720p para que suba más rápido.` : '';
+    note.textContent = big.length ? (big[0].file.size > LIMITS.video ? `Video de ${fmtSize(big[0].file.size)} (máx. ${fmtSize(LIMITS.video)}): DUNA lo comprime en tu teléfono a 720p antes de enviarlo; tarda más o menos lo que dura el video.` : `Video de ${fmtSize(big[0].file.size)}: con datos móviles puede tardar un poco.`) : '';
     go.lastChild.textContent = items.length > 1 ? ` Enviar ${items.length}` : ' Enviar';
   };
   draw();
@@ -244,7 +284,20 @@ export async function sendFile(chatId, it, { caption = '', viewOnce = false, hd 
         let blob = f, pv = null; const media = { name: f.name, mime: f.type || 'application/octet-stream', src: it.src || null };
         if (kind === 'image') { const r = await compressImage(f, hd ? 2560 : 1600, hd ? 0.85 : 0.72); blob = r.blob; pv = r.pv; Object.assign(media, { w: r.w, h: r.h, thumb: r.thumb, mime: blob.type }); if (blob.size > LIMITS.image) throw new Error('Imagen demasiado grande');
           local._localUrl = URL.createObjectURL(blob); local._localPv = pv ? URL.createObjectURL(pv) : local._localUrl; }
-        else if (kind === 'video') { const v = await videoInfo(f); pv = v.pv || null; Object.assign(media, { w: v.w, h: v.h, dur: v.dur, thumb: v.poster ? await shrinkDataUrl(v.poster) : v.thumb }); if (pv) local._localPv = URL.createObjectURL(pv); }
+        else if (kind === 'video') {
+          // La miniatura es opcional: si falla (HEVC, tiempo), el video se envía igual
+          const v = await videoInfo(f).catch(() => ({})); pv = v.pv || null;
+          let thumb = null; try { thumb = v.poster ? await shrinkDataUrl(v.poster) : v.thumb || null; } catch { thumb = v.thumb || null; }
+          Object.assign(media, { w: v.w || 0, h: v.h || 0, dur: v.dur || 0, thumb }); if (pv) local._localPv = URL.createObjectURL(pv);
+          if (f.size > LIMITS.video) {
+            // Videos de cámara (30 s en 1080p/4K pesan 40–200 MB): se comprimen en el teléfono a 720p antes de subir
+            local._up = { p: 0, st: 'zip', ctrl }; emit('rerender', local.id);
+            try { blob = await compressVideo(f, { signal: ctrl.signal, onprogress: x => setUpProgress(local, x * 0.5) }); }
+            catch (e) { if (e.name === 'AbortError') throw e; throw new Error(`Video de ${fmtSize(f.size)} (máx. ${fmtSize(LIMITS.video)}). ${e.message}`); }
+            media.mime = blob.type; media.name = blob.name; media.zip = { from: f.size };
+            local._up = { p: 0.5, st: 'up', ctrl }; emit('rerender', local.id);
+          }
+        }
         else if (kind === 'gif') { const r = await compressImage(f, 64, 0.5); Object.assign(media, { w: r.w * 10, h: r.h * 10, thumb: r.thumb }); const b = await createImageBitmap(f).catch(() => null); if (b) { media.w = b.width; media.h = b.height; } local._localUrl = URL.createObjectURL(f); }
         else if (kind === 'audio') { media.dur = await audioDuration(f); }
         else if (kind === 'document' && /pdf/i.test(f.type + f.name)) { media.pages = await pdfPages(f).catch(() => null); }
@@ -252,7 +305,7 @@ export async function sendFile(chatId, it, { caption = '', viewOnce = false, hd 
         Object.assign(local.media, media); emit('rerender', local.id);
       }
       const { blob, pv, media } = prep;
-      const tot = blob.size + (pv?.size || 0); let a = 0, b = 0; const tick = () => setUpProgress(local, (a * blob.size + b * (pv?.size || 0)) / tot);
+      const tot = blob.size + (pv?.size || 0); let a = 0, b = 0; const z0 = media.zip ? 0.5 : 0; const tick = () => setUpProgress(local, z0 + (1 - z0) * (a * blob.size + b * (pv?.size || 0)) / tot);
       const [up, upv] = await Promise.all([
         uploadXHR(chatId, blob, f.name, { signal: ctrl.signal, onprogress: x => { a = x; tick(); } }),
         pv ? uploadXHR(chatId, pv, 'pv.webp', { signal: ctrl.signal, onprogress: x => { b = x; tick(); } }) : null]);
@@ -262,12 +315,18 @@ export async function sendFile(chatId, it, { caption = '', viewOnce = false, hd 
       return await sendMessage(chatId, { kind, body: caption || null, media: full, view_once: local.view_once, reply_to: replyTo, local });
     } catch (e) {
       if (e.name === 'AbortError') { const arr = S.msgs.get(chatId) || []; const k = arr.indexOf(local); if (k >= 0) arr.splice(k, 1); emit('msgs', chatId); return null; }
-      local._failed = true; local._up = { p: 0, st: 'err', err: e.message }; emit('rerender', local.id); throw e;
+      local._failed = true; local._error = humanErr(e, f, kind); local._up = { p: 0, st: 'err', err: local._error }; emit('rerender', local.id); throw e;
     }
   };
   local._retry = () => enqueue(run).catch(e => toast(e.message));
   local._cancel = () => { if (local._up?.ctrl) local._up.ctrl.abort(); else { local._up = { ...local._up, ctrl: { abort() {} } }; const arr = S.msgs.get(chatId) || []; const k = arr.indexOf(local); if (k >= 0) arr.splice(k, 1); emit('msgs', chatId); local._dead = true; } };
   return enqueue(() => local._dead ? Promise.resolve(null) : run());
+}
+function humanErr(e, f, kind) {
+  const m = String(e?.message || e || '');
+  if (/allocation|out of memory|RangeError|NotReadable|could not be read/i.test(m + e?.name)) return `No se pudo leer el ${kind === 'video' ? 'video' : 'archivo'} (${fmtSize(f.size)}): el teléfono se quedó sin memoria`;
+  if (/supera el límite|413|exceed/i.test(m)) return `Pesa ${fmtSize(f.size)} y el máximo es ${fmtSize(LIMITS[kind] || LIMITS.document)}`;
+  return m.slice(0, 140);
 }
 async function shrinkDataUrl(d, max = 160, q = 0.55) { const img = new Image(); img.src = d; await img.decode(); const c = document.createElement('canvas'); const s = Math.min(1, max / Math.max(img.width, img.height)); c.width = img.width * s; c.height = img.height * s; c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', q); }
 
