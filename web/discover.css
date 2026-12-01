@@ -240,3 +240,38 @@ button.pay-card{width:calc(100% - 2rem);text-align:left;border:0;cursor:pointer}
 .rl-laps{font-variant-numeric:tabular-nums;color:var(--ink2);max-height:8rem;overflow:auto}
 .rl-cities div{display:flex;justify-content:space-between;padding:.4rem 0;border-bottom:1px solid var(--line)}
 .pay-tab .ap{padding:0 1rem}
+/* Cine: cartelera y estrenos */
+.cin-tabs{padding:0 1rem;overflow-x:auto;flex-wrap:nowrap}.cin-tabs .chip{white-space:nowrap}
+.cin-filt{padding:.3rem 1rem 0}.cin-gens{overflow-x:auto;flex-wrap:nowrap;padding-bottom:.3rem}.cin-gens .chip{white-space:nowrap;font-size:.8rem}
+.cin-sel{display:flex;gap:.4rem;flex-wrap:wrap;margin:.3rem 0}.cin-sel select{flex:1 1 140px;padding:.45rem .6rem;border-radius:12px}
+.cin-body{padding:.3rem 1rem 6rem}
+.cin-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(108px,1fr));gap:.75rem .6rem}
+.cin-card{cursor:pointer;min-width:0}.cin-card h3{font-size:.85rem;margin:.35rem 0 .1rem;line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.cin-card small{font-size:.72rem;color:var(--ink3)}
+.cin-poster{position:relative;aspect-ratio:2/3;border-radius:14px;overflow:hidden;background:var(--panel2);box-shadow:var(--shadow)}
+.cin-poster img{width:100%;height:100%;object-fit:cover}
+.cin-nop{display:grid;place-items:center;height:100%;padding:.5rem;text-align:center;font-weight:700;font-size:.8rem;color:var(--ink2)}
+.cin-r{position:absolute;left:6px;bottom:6px;background:rgba(0,0,0,.72);color:#FFD36E;font-weight:800;font-size:.72rem;padding:2px 7px;border-radius:9px}
+.cin-tag{position:absolute;right:6px;top:6px;background:var(--brand);color:#fff;font-size:.65rem;font-weight:800;padding:2px 6px;border-radius:8px}
+.cin-sec{margin-top:1.2rem}
+.lt-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:.5rem}.lt-grid.sm{grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}
+.lt{position:relative;display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto;column-gap:.55rem;align-items:center;text-align:left;padding:.55rem .7rem;border-radius:16px;background:var(--panel);border:1px solid var(--line)}
+.lt-ic{grid-row:span 2;width:36px;height:36px;border-radius:11px;display:grid;place-items:center;color:#fff;font-weight:900;font-size:.72rem}
+.lt b{font-size:.82rem;line-height:1.15}.lt small{font-size:.68rem;color:var(--ink3)}.lt-go{position:absolute;right:8px;top:8px;color:var(--ink3)}
+.cin-attr{margin-top:1rem}.tmdb-b{display:inline-block;font-weight:900;font-size:.7rem;color:#fff;background:linear-gradient(90deg,#90cea1,#3cbec9,#00b3e5);padding:1px 6px;border-radius:6px;letter-spacing:.04em}
+.cin-det{padding:0 0 3rem}
+.cin-hero{position:relative;display:flex;gap:.9rem;align-items:flex-end;padding:5.5rem 1rem 1rem;background:#16212A center/cover;color:#fff}
+.cin-hero::before{content:'';position:absolute;inset:0;background:linear-gradient(transparent 0,rgba(10,14,17,.55) 40%,rgba(10,14,17,.95))}
+.cin-hero>*{position:relative}.cin-hp{width:96px;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+.cin-ht h2{margin:0;font-size:1.3rem;line-height:1.15}.cin-ht small{opacity:.8}.cin-chips{display:flex;gap:.5rem;align-items:center;margin-top:.35rem}.cin-chips .cin-r{position:static}
+.cin-det>:not(.cin-hero){margin-left:1rem;margin-right:1rem}
+.cin-meta{color:var(--ink2);font-size:.85rem;margin-top:.8rem}
+.cin-gen{display:flex;flex-wrap:wrap;gap:.35rem}.cin-gen span{font-size:.75rem;padding:2px 9px;border-radius:10px;background:var(--panel2);border:1px solid var(--line)}
+.cin-trailer{position:relative;display:block;width:calc(100% - 2rem);margin-top:.9rem;border-radius:16px;overflow:hidden;aspect-ratio:16/9;background:#000;color:#fff;text-align:left}
+.cin-trailer img{width:100%;height:100%;object-fit:cover;opacity:.75}.cin-trailer .vd-play{position:absolute;left:50%;top:45%;transform:translate(-50%,-50%)}
+.cin-trailer b{position:absolute;left:12px;bottom:26px;font-size:1rem}.cin-trailer small{position:absolute;left:12px;bottom:8px;font-size:.72rem;opacity:.85}
+.cin-ads{display:flex;align-items:center;gap:.3rem}
+.cin-tagline{font-style:italic;color:var(--ink2)}.cin-syn{line-height:1.45}
+.cin-donde{margin-top:.6rem}.cin-provs{display:flex;flex-wrap:wrap;gap:.45rem}
+.cin-prov{display:flex;align-items:center;gap:.45rem;padding:.35rem .7rem .35rem .35rem;border-radius:14px;background:var(--panel);border:1px solid var(--line);font-weight:650;font-size:.85rem}
+.cin-prov img{width:30px;height:30px;border-radius:8px}

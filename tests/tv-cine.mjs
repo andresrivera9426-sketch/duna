@@ -36,6 +36,7 @@ if (live) {
 }
 // --- Cine ---
 await p.evaluate(() => window.__duna.setTab('cine'));
+await p.waitForSelector('.cin-tabs .chip[data-tab="clasicos"]', { timeout: 30000 }); await p.click('.cin-tabs .chip[data-tab="clasicos"]');
 await p.waitForSelector('.cine-card', { timeout: 30000 }); await sleep(1500);
 const n = await p.evaluate(() => ({ all: document.querySelectorAll('.cine-card').length, ok: document.querySelectorAll('.cine-card .cine-ok').length }));
 ok(n.all >= 10 && n.ok === n.all, `Cine: ${n.all} películas verificadas en la portada`);

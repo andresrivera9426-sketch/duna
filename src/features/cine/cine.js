@@ -1,6 +1,7 @@
-// Cine: películas de dominio público o Creative Commons desde Internet Archive. La lista destacada está verificada a mano
-// (public.cine_titles, se actualiza sin publicar la app) y la búsqueda solo trae obras publicadas antes de 1930 marcadas
-// como dominio público, que el servidor vuelve a revisar antes de reproducir. Siempre se muestra la licencia y la atribución.
+// Cine: cartelera de Colombia, próximos estrenos, lo nuevo en plataformas y tendencias (TMDB + JustWatch vía servidor, con
+// tráiler oficial de YouTube y "dónde verla"). DUNA no transmite estrenos: abre los cines y plataformas oficiales.
+// Sección secundaria "Clásicos gratis": películas completas de dominio público o CC desde Internet Archive (lista verificada
+// en public.cine_titles y búsqueda limitada a obras anteriores a 1930 que el servidor vuelve a revisar).
 import { h, icon, toast, debounce } from '../../shared/ui.js';
 import { ensureCss, feed, local, img, empty, loading, batched } from '../../shared/kit.js';
 import { openContent, registerViewer } from '../../shared/reader.js';
@@ -50,12 +51,124 @@ async function load() {
     const grid = h('div', { class: 'cine-grid', role: 'list' }); listEl.append(grid); batched(grid, items, card, 12);
   } catch (e) { listEl.innerHTML = ''; listEl.append(empty(e.message, 'film'), h('button', { class: 'btn ghost sm center-b', onclick: load }, 'Reintentar')); }
 }
+// ===== Clásicos gratis (sección secundaria) =====
+function renderClasicos(host) {
+  q = ''; listEl = h('div', { id: 'cine-list' });
+  host.append(h('div', { class: 'searchbar' }, icon('search', 18), h('input', { type: 'search', id: 'cine-q', placeholder: 'Buscar clásicos (antes de 1930)', 'aria-label': 'Buscar películas clásicas', oninput: debounce(e => { q = e.target.value.trim(); if (!q || q.length > 2) load(); }, 450) })),
+    listEl, h('p', { class: 'fine center dsc-foot' }, 'Películas completas de dominio público o con licencia Creative Commons, servidas por Internet Archive. Cada ficha muestra su licencia y atribución.'));
+  load();
+}
+
+// ===== Cartelera y estrenos (TMDB, región Colombia) =====
+const CINES = [
+  { n: 'Cine Colombia', url: 'https://www.cinecolombia.com/', c: '#E30613' },
+  { n: 'Cinemark', url: 'https://www.cinemark.com.co/', c: '#B5121B' },
+  { n: 'Cineprox (antes Procinal)', url: 'https://www.cineprox.com/', c: '#1C2126' },
+  { n: 'Royal Films', url: 'https://cinemasroyalfilms.com/', c: '#0B3D91' },
+];
+const PLATAFORMAS = [
+  { n: 'Netflix', url: 'https://www.netflix.com/co/', c: '#E50914', t: 'Suscripción' }, { n: 'Prime Video', url: 'https://www.primevideo.com/', c: '#1A98FF', t: 'Suscripción' },
+  { n: 'Disney+', url: 'https://www.disneyplus.com/es-419', c: '#0E47A1', t: 'Suscripción' }, { n: 'HBO Max', url: 'https://www.hbomax.com/co/es', c: '#002BE7', t: 'Suscripción' },
+  { n: 'Apple TV', url: 'https://tv.apple.com/co', c: '#1C2126', t: 'Suscripción y alquiler' }, { n: 'Paramount+', url: 'https://www.paramountplus.com/co/', c: '#0064FF', t: 'Suscripción' },
+  { n: 'MUBI', url: 'https://mubi.com/es/co', c: '#1C2126', t: 'Cine de autor' }, { n: 'Crunchyroll', url: 'https://www.crunchyroll.com/es', c: '#F47521', t: 'Anime' },
+  { n: 'Claro video', url: 'https://www.clarovideo.com/colombia/homeuser', c: '#DA291C', t: 'Suscripción y alquiler' }, { n: 'ViX', url: 'https://vix.com/', c: '#FF5A00', t: 'Gratis con anuncios' },
+  { n: 'Pluto TV', url: 'https://pluto.tv/latam', c: '#2C2C2C', t: 'Gratis con anuncios' }, { n: 'RTVC Play', url: 'https://www.rtvcplay.co/', c: '#00843D', t: 'Gratis · TV pública' },
+  { n: 'Retina Latina', url: 'https://www.retinalatina.org/', c: '#C9472B', t: 'Gratis · cine latinoamericano' },
+];
+const ext = url => window.open(url, '_system', 'noopener');
+const ini = n => n.replace(/\(.*\)/, '').split(/\s+/).filter(Boolean).map(w => w[0]).join('').slice(0, 3).toUpperCase();
+const linkTile = (x, cls) => h('button', { class: cls, type: 'button', dataset: { url: x.url }, onclick: () => ext(x.url) }, h('span', { class: 'lt-ic', style: { background: x.c } }, ini(x.n)), h('b', null, x.n), x.t ? h('small', null, x.t) : null, h('span', { class: 'lt-go' }, icon('external', 14)));
+function cinesBlock() {
+  return h('section', { class: 'cin-sec', id: 'cin-cines' }, h('h4', { class: 'sec-t' }, 'Compra boletas en tu cine'), h('div', { class: 'lt-grid' }, CINES.map(x => linkTile(x, 'lt'))),
+    h('p', { class: 'fine' }, 'Se abren las páginas oficiales de cada cadena para ver horarios y comprar. DUNA no vende boletas.'));
+}
+function plataformasBlock() {
+  return h('section', { class: 'cin-sec', id: 'cin-plat' }, h('h4', { class: 'sec-t' }, 'Plataformas en Colombia'), h('div', { class: 'lt-grid' }, PLATAFORMAS.map(x => linkTile(x, 'lt'))));
+}
+const ATTR = h => h('p', { class: 'fine center cin-attr' }, h('span', { class: 'tmdb-b' }, 'TMDB'), ' Este producto usa la API de TMDB pero no está respaldado ni certificado por TMDB. Datos de dónde ver: ', h('a', { href: 'https://www.justwatch.com/co', target: '_blank', rel: 'noopener' }, 'JustWatch'), '.');
+async function call(body) {
+  const { data, error } = await sb.functions.invoke('descubrir', { body });
+  if (error) { let m = 'No se pudo cargar ahora. Revisa tu conexión.'; try { m = (await error.context.json()).error || m; } catch {} throw new Error(m); }
+  return data;
+}
+const fdate = f => f ? new Date(f + 'T12:00:00').toLocaleDateString('es-CO', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+const stars = r => r == null ? null : h('span', { class: 'cin-r', 'aria-label': `Calificación ${String(r).replace('.', ',')} de 10` }, '★ ' + String(r).replace('.', ','));
+function posterCard(x, lista) {
+  const open = () => openContent({ kind: 'peli', url: `https://www.themoviedb.org/${x.m}/${x.id}`, title: x.t, sub: [x.y, x.g.join(', ')].filter(Boolean).join(' · '), ...x, lista });
+  return h('article', { class: 'cin-card', role: 'listitem', tabindex: 0, dataset: { id: x.id, m: x.m }, onclick: open, onkeydown: e => e.key === 'Enter' && open() },
+    h('div', { class: 'cin-poster' }, x.p ? img(x.p) : h('span', { class: 'cin-nop' }, x.t), x.r ? stars(x.r) : null, x.m === 'tv' ? h('span', { class: 'cin-tag' }, 'Serie') : null),
+    h('h3', null, x.t), h('small', null, lista === 'proximos' ? 'Estreno ' + fdate(x.f) : [x.y, x.g[0]].filter(Boolean).join(' · ')));
+}
+registerViewer('peli', (ctx, it) => {
+  ctx.layer.classList.add('cin-layer');
+  const box = h('div', { class: 'cin-det' }, h('div', { class: 'spinner' })); ctx.body.append(box);
+  call({ type: 'cartelera-ficha', id: it.id, m: it.m }).then(d => {
+    box.innerHTML = '';
+    if (d.sinClave) return box.append(h('p', { class: 'muted center' }, 'La cartelera no está disponible ahora.'));
+    const meta = [d.fCO ? 'Estreno en Colombia: ' + fdate(d.fCO) : d.f ? fdate(d.f) : '', d.rt ? (d.m === 'tv' ? d.rt + ' min por episodio' : `${Math.floor(d.rt / 60)} h ${d.rt % 60} min`) : '', d.temporadas ? d.temporadas + (d.temporadas > 1 ? ' temporadas' : ' temporada') : '', d.cert ? 'Clasificación ' + d.cert : ''].filter(Boolean);
+    const tr = d.trailers?.[0];
+    const trailer = tr ? h('button', { class: 'cin-trailer', id: 'cin-trailer', type: 'button', onclick: () => openContent({ kind: 'video', url: 'https://www.youtube.com/watch?v=' + tr.key, title: 'Tráiler · ' + d.t, sub: tr.lang }) },
+      h('img', { src: `https://i.ytimg.com/vi/${tr.key}/hqdefault.jpg`, alt: '', loading: 'lazy' }), h('span', { class: 'vd-play' }, icon('play', 26)), h('b', null, 'Ver tráiler oficial'), h('small', null, tr.lang + ' · YouTube')) :
+      h('p', { class: 'muted' }, 'Aún no hay un tráiler oficial que se pueda ver dentro de DUNA.');
+    const enCines = it.lista === 'cines' || it.lista === 'proximos' || (d.fCO && Date.now() - Date.parse(d.fCO) < 75 * 864e5 && Date.parse(d.fCO) - Date.now() < 120 * 864e5);
+    const donde = h('section', { class: 'cin-donde', id: 'cin-donde' }, h('h4', null, 'Dónde verla'));
+    if (enCines) donde.append(h('p', { class: 'fine' }, it.lista === 'proximos' || Date.parse(d.fCO || d.f) > Date.now() ? 'Próximamente en cines de Colombia:' : 'En cines de Colombia:'), h('div', { class: 'lt-grid sm' }, CINES.map(x => linkTile(x, 'lt'))));
+    if (d.donde?.length) {
+      const groups = {}; for (const p of d.donde) (groups[p.tipo] ||= []).push(p);
+      for (const [tipo, l] of Object.entries(groups)) donde.append(h('p', { class: 'fine' }, tipo), h('div', { class: 'cin-provs' }, l.map(p => h('button', { class: 'cin-prov', type: 'button', dataset: { prov: p.id }, onclick: () => ext(p.url || d.jw || d.tmdb) }, p.logo ? h('img', { src: p.logo, alt: '' }) : null, h('span', null, p.n)))));
+    } else if (!enCines) donde.append(h('p', { class: 'muted' }, 'Por ahora no aparece en plataformas de Colombia.'));
+    if (d.jw) donde.append(h('button', { class: 'btn ghost sm', onclick: () => ext(d.jw) }, 'Más opciones y precios (JustWatch)'));
+    box.append(
+      h('div', { class: 'cin-hero', style: d.b ? { backgroundImage: `url(${d.b})` } : {} }, d.p ? h('img', { class: 'cin-hp', src: d.p, alt: 'Póster de ' + d.t }) : null,
+        h('div', { class: 'cin-ht' }, h('h2', null, d.t), d.to && d.to !== d.t ? h('small', null, d.to) : null, h('div', { class: 'cin-chips' }, d.r != null ? stars(d.r) : null, d.v ? h('small', null, d.v.toLocaleString('es-CO') + ' votos') : null))),
+      h('p', { class: 'cin-meta' }, meta.join(' · ')), d.g?.length ? h('div', { class: 'cin-gen' }, d.g.map(g => h('span', null, g))) : null,
+      trailer, tr ? h('p', { class: 'fine cin-ads' }, icon('info', 14), ' Puede incluir anuncios de la plataforma · tráiler oficial en YouTube') : null,
+      d.tag ? h('p', { class: 'cin-tagline' }, d.tag) : null,
+      h('h4', null, 'Sinopsis'), h('p', { class: 'cin-syn', id: 'cin-syn' }, d.s || 'Todavía no hay sinopsis en español.'),
+      donde,
+      d.dir?.length ? h('p', { class: 'fine' }, h('b', null, d.m === 'tv' ? 'Creación: ' : 'Dirección: '), d.dir.join(', ')) : null,
+      d.cast?.length ? h('p', { class: 'fine' }, h('b', null, 'Reparto: '), d.cast.join(', ')) : null,
+      ATTR(h));
+  }).catch(e => { box.innerHTML = ''; box.append(h('p', { class: 'muted center' }, e.message)); });
+});
+
+let state = { tab: 'cines', gen: 0, prov: 0, medio: 'peli', orden: 'popular' };
 export async function renderCine(side, head) {
   await ensureCss();
-  q = ''; listEl = h('div', { id: 'cine-list' });
-  side.append(head('Cine libre', []),
-    h('div', { class: 'searchbar' }, icon('search', 18), h('input', { type: 'search', id: 'cine-q', placeholder: 'Buscar clásicos (antes de 1930)', 'aria-label': 'Buscar películas', oninput: debounce(e => { q = e.target.value.trim(); if (!q || q.length > 2) load(); }, 450) })),
-    listEl,
-    h('p', { class: 'fine center dsc-foot' }, 'Películas de dominio público o con licencia Creative Commons, servidas por Internet Archive. Cada ficha muestra su licencia y atribución.'));
-  load();
+  const tabs = h('div', { class: 'chips cin-tabs', role: 'tablist' }), filt = h('div', { class: 'cin-filt' }), body = h('div', { class: 'cin-body', id: 'cin-body' });
+  side.append(head('Cine', []), tabs, filt, body);
+  let probe = null; try { probe = await call({ type: 'cartelera', lista: 'cines' }); } catch {}
+  const live = probe && !probe.sinClave;
+  const TABS = live ? [['cines', 'En cines'], ['proximos', 'Próximos estrenos'], ['plataformas', 'En plataformas'], ['tendencias', 'Tendencias'], ['clasicos', 'Clásicos gratis']]
+    : [['donde', 'Cines y plataformas'], ['clasicos', 'Clásicos gratis']];
+  if (!TABS.some(t => t[0] === state.tab)) state.tab = TABS[0][0];
+  const sel = (id, label, opts, val, on) => h('select', { id, 'aria-label': label, onchange: e => on(e.target.value) }, opts.map(([v, l]) => h('option', { value: v, selected: String(v) === String(val) }, l)));
+  const show = async (t, keep) => {
+    state.tab = t; tabs.querySelectorAll('.chip').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+    filt.innerHTML = ''; body.innerHTML = '';
+    if (t === 'clasicos') return renderClasicos(body);
+    if (t === 'donde') { body.append(cinesBlock(), plataformasBlock()); return; }
+    body.append(loading());
+    try {
+      const b = { type: 'cartelera', lista: t, genero: state.gen || undefined, orden: state.orden };
+      if (t === 'plataformas') Object.assign(b, { medio: state.medio, proveedor: state.prov || undefined });
+      const r = (t === 'cines' && !state.gen && state.orden === 'popular' && probe && !keep) ? probe : await call(b);
+      body.innerHTML = '';
+      // Filtros
+      filt.append(h('div', { class: 'chips cin-gens', role: 'group', 'aria-label': 'Géneros' }, [[0, 'Todos'], ...(r.generos || []).map(g => [g.id, g.n])].map(([id, n]) => h('button', { class: 'chip' + (+state.gen === +id ? ' on' : ''), dataset: { gen: id }, onclick: () => { state.gen = +id; show(t, true); } }, n))));
+      const row = h('div', { class: 'cin-sel' });
+      if (t === 'plataformas') row.append(sel('cin-medio', 'Tipo', [['peli', 'Películas'], ['serie', 'Series']], state.medio, v => { state.medio = v; state.gen = 0; show(t, true); }),
+        sel('cin-prov', 'Plataforma', [[0, 'Todas las plataformas'], ...(r.proveedores || []).map(p => [p.id, p.n])], state.prov, v => { state.prov = +v; show(t, true); }));
+      if (t !== 'proximos') row.append(sel('cin-orden', 'Orden', [['popular', 'Más populares'], ['nota', 'Mejor calificadas'], ['nuevas', 'Más nuevas']], state.orden, v => { state.orden = v; show(t, true); }));
+      filt.append(row);
+      if (!r.items?.length) body.append(empty('No hay títulos con esos filtros.', 'film'));
+      else { const grid = h('div', { class: 'cin-grid', role: 'list' }); body.append(grid); batched(grid, r.items, x => posterCard(x, t), 18); }
+      if (t === 'cines' || t === 'proximos') body.append(cinesBlock());
+      if (t === 'plataformas') body.append(plataformasBlock());
+      if (r.actualizado) body.append(h('p', { class: 'fine center' }, 'Actualizado ' + new Date(r.actualizado).toLocaleString('es-CO', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })));
+      body.append(ATTR(h));
+    } catch (e) { body.innerHTML = ''; body.append(empty(e.message, 'film'), h('button', { class: 'btn ghost sm center-b', onclick: () => show(t, true) }, 'Reintentar')); }
+  };
+  TABS.forEach(([id, l]) => tabs.append(h('button', { class: 'chip', role: 'tab', dataset: { tab: id }, onclick: () => show(id, true) }, l)));
+  show(state.tab);
 }

@@ -2,6 +2,7 @@
 // de YouTube y de Vimeo). El servidor lee los feeds (los navegadores no pueden por CORS), los normaliza y los guarda en memoria
 // unos minutos. No se guarda nada en la base de datos salvo el contador de uso por persona (public.rl_take).
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import * as TM from './tmdb.ts';
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
 const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
 const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
@@ -194,6 +195,13 @@ async function cineItem(id: string) {
   return { src: IAU(id, mp4[0].name), mb: Math.round(+mp4[0].size / 1e6), rt: typeof md.runtime === 'string' ? md.runtime : '', y: year };
 }
 
+// ===== Cartelera (TMDB) =====
+const tmDeps = (): TM.Deps => ({ token: Deno.env.get('TMDB_READ_TOKEN') || undefined, apiKey: Deno.env.get('TMDB_API_KEY') || undefined, fetch,
+  cacheGet: async k => { const { data } = await sb.from('cartelera_cache').select('data,at').eq('key', k).maybeSingle(); return data ? { at: Date.parse(data.at), data: data.data } : null; },
+  cacheSet: async (k, data) => { await sb.from('cartelera_cache').upsert({ key: k, data, at: new Date().toISOString() }); } });
+const ytEmbeddable = async (key: string) => (await fetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent('https://www.youtube.com/watch?v=' + key)}`, { signal: AbortSignal.timeout(6000) })).ok;
+const TM_ATTR = { tmdb: 'Este producto usa la API de TMDB pero no está respaldado ni certificado por TMDB.', jw: 'Datos de dónde ver: JustWatch.', ads: 'Puede incluir anuncios de la plataforma' };
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') return json({ error: 'método' }, 405);
@@ -207,6 +215,11 @@ Deno.serve(async (req) => {
   if (lim && !lim.ok) return json({ error: lim.why === 'min' ? `Vas muy rápido. Intenta de nuevo en ${lim.retry || 60} s.` : 'Llegaste al límite de hoy. Vuelve mañana.' }, 429);
   if (type === 'tv') return json({ items: await tv(), ads: 'Puede incluir anuncios de la plataforma' });
   if (type === 'cine') return json({ items: await cineList() });
+  if (type === 'cartelera' || type === 'cartelera-ficha') {
+    const d = tmDeps(); if (!TM.hasKey(d)) return json({ items: [], sinClave: true, attr: TM_ATTR });
+    try { return json(type === 'cartelera' ? { ...(await TM.lista(d, b)), attr: TM_ATTR } : { ...(await TM.ficha(d, b, ytEmbeddable)), attr: TM_ATTR }); }
+    catch (e) { console.error('cartelera', String((e as Error).message).slice(0, 120)); return json({ error: 'La cartelera no respondió. Intenta de nuevo en un momento.' }, 502); }
+  }
   if (type === 'cine-buscar') { try { return json({ items: await cineSearch(String(b?.q || '').slice(0, 60)) }); } catch { return json({ error: 'Internet Archive no respondió. Intenta de nuevo.' }, 502); } }
   if (type === 'cine-item') { try { return json(await cineItem(String(b?.id || ''))); } catch (e) { return json({ error: (e as Error).message }, 422); } }
   if (type === 'news') {
