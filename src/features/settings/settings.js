@@ -22,7 +22,7 @@ export function openSettings(section) {
     h('div', { class: 'info-sec' },
       row('key', 'Cuenta', 'Contraseña, código de recuperación, eliminar cuenta', accountSheet),
       row('lock', 'Privacidad', 'Últ. vez, foto, confirmaciones, bloqueados', privacySheet),
-      row('chat', 'Chats', 'Tema, fondo, tamaño de letra, copia', chatsSheet),
+      row('chat', 'Chats', 'Tema, color, fondo, letra, copia', chatsSheet),
       row('sparkle', 'IA DUNA', 'Voz, texto predictivo, recordatorios y privacidad', () => import('./iaset.js').then(m => m.iaSettings())),
       row('bell', 'Notificaciones', 'Mensajes, sonidos, llamadas', notifSheet),
       row('save', 'Almacenamiento', 'Uso y limpieza', storageSheet),
@@ -98,7 +98,8 @@ function chatsSheet() {
   const font = h('select', { onchange: e => { S.prefs.font = e.target.value; savePrefs(); applyTheme(); } }, [['s', 'Pequeña'], ['m', 'Mediana'], ['l', 'Grande']].map(([v, l]) => h('option', { value: v, selected: (S.prefs.font || 'm') === v }, l)));
   const ent = h('input', { type: 'checkbox', checked: S.prefs.enterSend !== false, onchange: e => { S.prefs.enterSend = e.target.checked; savePrefs(); } });
   const lp = h('input', { type: 'checkbox', checked: S.prefs.linkPreview !== false, onchange: e => { S.prefs.linkPreview = e.target.checked; savePrefs(); } });
-  sheet('Chats', h('div', { class: 'form' }, h('label', null, 'Tema', theme), h('label', null, 'Tamaño de letra', font),
+  const acc = h('div', { id: 'acc-slot' }); import('../personal/personal.js').then(m => acc.append(m.accentRow()));
+  sheet('Chats', h('div', { class: 'form' }, h('label', null, 'Tema', theme), h('h4', null, 'Color de acento'), acc, h('label', null, 'Tamaño de letra', font),
     h('button', { class: 'btn ghost', onclick: () => wallpaperSheet(null) }, icon('wallpaper', 16), ' Fondo de pantalla predeterminado'),
     h('label', { class: 'switch' }, ent, h('span', null, 'Enter para enviar (en computador)')),
     h('label', { class: 'switch' }, lp, h('span', null, 'Vista previa de enlaces (el servidor consulta la página del enlace)')),

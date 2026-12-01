@@ -19,7 +19,7 @@ const iaSummary = (...a) => _m9922().then(m => m.iaSummary(...a));
 const iaTranslate = (...a) => _m9922().then(m => m.iaTranslate(...a));
 
 let typingCh = null, nodeCache = new Map(), loadingOlder = false, searchState = null, pinIdx = 0;
-export const WALLPAPERS = { arena: 'Arena', noche: 'Noche', oasis: 'Oasis', aurora: 'Aurora', lineas: 'Líneas', liso: 'Liso' };
+export const WALLPAPERS = { arena: 'Arena', noche: 'Noche', oasis: 'Oasis', aurora: 'Aurora', lineas: 'Líneas', liso: 'Liso', cafe: 'Cafetal', mar: 'Caribe', paramo: 'Páramo', atardecer: 'Atardecer', puntos: 'Puntos', grafito: 'Grafito' };
 
 export async function openChat(id, fromRoute = false) {
   const c = S.chats.get(id); if (!c) return;
@@ -36,6 +36,7 @@ export async function openChat(id, fromRoute = false) {
     h('header', { class: 'conv-head', id: 'conv-head' }), h('div', { id: 'pinbar' }), h('div', { id: 'searchbar' }),
     list, h('button', { class: 'to-bottom', id: 'to-bottom', hidden: true, 'aria-label': 'Ir al final', onclick: () => scrollBottom(true) }, icon('back', 20), h('b', { id: 'tb-count' })),
     composer(c));
+  if (wp === 'foto') import('../personal/personal.js').then(m => m.applyWallpaper(view, id, wp));
   pane.append(view);
   renderHead();
   list.addEventListener('scroll', onScroll, { passive: true });
@@ -139,9 +140,14 @@ export function disappearingSheet(c) {
     } }), l))));
 }
 export function wallpaperSheet(c) {
-  let s; const pick = async (k) => { if (c) { await setPref(c.id, { wallpaper: k }); const v = $('#conv'); if (v && S.current === c.id) v.className = 'conv wp-' + k; } else { S.prefs.wallpaper = k; (await import('../../services/state.js')).savePrefs(); } s.close(); toast('Fondo actualizado'); };
-  s = sheet('Fondo de pantalla', h('div', { class: 'wp-grid' }, Object.entries(WALLPAPERS).map(([k, l]) => h('button', { class: 'wp-swatch wp-' + k, onclick: () => pick(k) }, h('span', null, l))),
-    c ? h('button', { class: 'btn ghost', onclick: async () => { await setPref(c.id, { wallpaper: null }); s.close(); openChat(c.id); } }, 'Usar el predeterminado') : null));
+  let s; const pick = async (k) => { if (c) { await setPref(c.id, { wallpaper: k }); const v = $('#conv'); if (v && S.current === c.id) { v.className = 'conv wp-' + k; v.style.removeProperty('background-image'); } } else { S.prefs.wallpaper = k; (await import('../../services/state.js')).savePrefs(); } s.close(); toast('Fondo actualizado'); };
+  s = sheet('Fondo de pantalla', h('div', { class: 'wp-sheet' }, h('div', { class: 'wp-grid' },
+    h('button', { class: 'wp-swatch wp-photo', id: 'wp-photo', onclick: async () => { const m = await import('../personal/personal.js'); if (await m.photoWallpaper(c)) s.close(); } }, icon('image', 26), h('span', null, 'Mi foto')),
+    Object.entries(WALLPAPERS).map(([k, l]) => h('button', { class: 'wp-swatch wp-' + k, onclick: () => pick(k) }, h('span', null, l)))),
+    h('div', { id: 'wp-dim-slot' }),
+    c ? h('button', { class: 'btn ghost', onclick: async () => { await setPref(c.id, { wallpaper: null }); s.close(); openChat(c.id); } }, 'Usar el predeterminado') : null,
+    h('p', { class: 'fine' }, 'La foto de fondo se guarda solo en este teléfono.')));
+  import('../personal/personal.js').then(m => s.el?.querySelector('#wp-dim-slot')?.append(m.dimControl()));
 }
 
 // ===== Lista de mensajes =====

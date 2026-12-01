@@ -236,7 +236,7 @@ export function bubble(m, { group, first, onAction, scrollTo }) {
   else switch (m.kind) {
     case 'gif': if (m.meta?.cat && !m.media) { content.push(h('img', { class: 'gif-cat', src: gifUrl(m.meta.cat), alt: 'GIF', width: 220, height: 192 })); cls = ' has-media'; break; }
     // falls through
-    case 'image': case 'video': content.push(mediaBlock(m)); cls = m.view_once ? '' : ' has-media'; break;
+    case 'image': case 'video': content.push(mediaBlock(m)); cls = m.view_once ? '' : ' has-media'; if (m.media?.src === 'sticker' && !m.view_once && !m.body) cls = ' has-media sticker-b stk-img'; break;
     case 'voice': case 'audio': content.push(audioPlayer(m)); cls = ' has-audio'; break;
     case 'document': content.push(docCard(m)); break;
     case 'location': content.push(locationCard(m)); cls = ' has-media'; break;

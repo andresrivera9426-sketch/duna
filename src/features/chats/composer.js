@@ -190,7 +190,15 @@ function drawPanel(panel, c) {
       for (const [k, v0] of Object.entries(EMOJI)) { const v = k === 'Recientes' ? recentEmoji() : v0; if (!v.length) continue;
         body.append(h('h4', null, k), h('div', { class: 'eg' }, v.map(e => h('button', { onclick: () => { insertAtCursor(e); recentEmoji(e); } }, e)))); }
     } else if (t === 'sticker') {
-      body.append(h('div', { class: 'sg' }, Object.entries(STICKERS).map(([id, s]) => h('button', { title: s.label, onclick: () => { panel.hidden = true; sendMessage(c.id, { kind: 'sticker', meta: { id, label: s.label }, reply_to: reply?.id }).catch(e => toast(e.message)); clearExtra(); } }, h('img', { src: stickerUrl(id), alt: s.label })))));
+      const mine = h('div', { class: 'sg my-stk', id: 'my-stk' });
+      import('../personal/personal.js').then(P => {
+        const fill = sent => { if (sent) { panel.hidden = true; clearExtra(); } mine.innerHTML = '';
+          mine.append(h('button', { class: 'stk-new', id: 'stk-new', title: 'Crear sticker con una foto', onclick: () => P.stickerMaker(c, fill) }, icon('camera', 22), h('small', null, 'Con foto')),
+            h('button', { class: 'stk-new', id: 'stk-draw', title: 'Dibujar un sticker', onclick: () => P.drawSheet(c, { asSticker: true, onDone: fill }) }, icon('edit', 22), h('small', null, 'Dibujar')));
+          for (const u of P.myStickers()) mine.append(h('button', { class: 'my-s', title: 'Enviar (mantén presionado para quitar)', onclick: () => { panel.hidden = true; P.sendSticker(c.id, u, reply?.id).catch(e => toast(e.message)); clearExtra(); },
+            oncontextmenu: e => { e.preventDefault(); if (confirm('¿Quitar este sticker de «Mis stickers»?')) { P.removeSticker(u); fill(); } } }, h('img', { src: u, alt: 'Mi sticker' })));
+        }; fill(); });
+      body.append(h('h4', null, 'Mis stickers'), mine, h('h4', null, 'DUNA'), h('div', { class: 'sg' }, Object.entries(STICKERS).map(([id, s]) => h('button', { title: s.label, onclick: () => { panel.hidden = true; sendMessage(c.id, { kind: 'sticker', meta: { id, label: s.label }, reply_to: reply?.id }).catch(e => toast(e.message)); clearExtra(); } }, h('img', { src: stickerUrl(id), alt: s.label })))));
     } else {
       const q = h('input', { type: 'search', class: 'gif-q', placeholder: 'Buscar GIF (hola, jaja, gracias, cumple…)', 'aria-label': 'Buscar GIF' });
       const grid = h('div', { class: 'gg', id: 'gif-grid' });
@@ -218,6 +226,7 @@ function attachMenu(c) {
     it('user', 'Contacto', 'c6', () => contactSheet(c)),
     c.type !== 'channel' || ['owner', 'admin'].includes(c.my_role) ? it('poll', 'Encuesta', 'c7', () => pollSheet(c)) : null,
     it('calendar', 'Programar', 'c8', () => scheduleSheet(c, ta?.value.trim() || '', reply)),
+    it('edit', 'Dibujo', 'c9', () => import('../personal/personal.js').then(m => m.drawSheet(c))),
     it('sparkle', 'IA DUNA', 'ia', () => iaMenu(c, $('#composer .plus-btn'))),
   ];
   s = sheet('Compartir', h('div', { class: 'att-grid' }, items));

@@ -199,3 +199,17 @@ async function saveFile(name, blob) {
     await Share.share({ title: safe, files: [w.uri] });
   } catch (e) { if (!/cancel/i.test(e?.message || '')) toast('No se pudo guardar: ' + (e?.message || e)); }
 }
+
+// ===== Abrir otra app por paquete (DUNA Pay). APK 1.0.11+: abre la app o la ficha de Play Store; versiones anteriores y web: ficha de Play Store =====
+export async function openExternalApp(pkg) {
+  const store = 'https://play.google.com/store/apps/details?id=' + encodeURIComponent(pkg);
+  if (isNative()) {
+    try { const r = await Duna.openApp({ package: pkg }); return r?.opened ? 'app' : 'store'; } catch { /* APK anterior sin openApp */ }
+    window.open(store, '_system', 'noopener'); return 'store';
+  }
+  window.open(store, '_blank', 'noopener'); return 'store';
+}
+export async function installedApps(pkgs) {
+  if (!isNative()) return null;
+  try { const r = await Duna.installedApps({ packages: pkgs }); return r?.installed || []; } catch { return null; }
+}

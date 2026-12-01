@@ -50,7 +50,7 @@ registerModule({ id: 'radio', label: 'Radio', icon: 'headphones', order: 40, ren
 registerModule({ id: 'apps', label: 'Mini apps', icon: 'grid', order: 50, render: lazy(M.apps, 'renderApps') });
 registerModule({ id: 'games', label: 'Juegos', icon: 'game', order: 60, render: lazy(M.games, 'renderGames') });
 registerModule({ id: 'communities', label: 'Comunidades', icon: 'community', order: 70, render: renderCommunities });
-registerModule({ id: 'pay', label: 'DUNA Pay', icon: 'wallet', order: 90, soon: true });
+registerModule({ id: 'pay', label: 'DUNA Pay', icon: 'wallet', order: 90, render: lazy(M.apps, 'renderPay') });
 
 function renderShell() {
   document.body.innerHTML = '';
