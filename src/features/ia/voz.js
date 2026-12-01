@@ -19,6 +19,7 @@ export function stop() {
   token++;
   if (audio) { audio.onended = audio.onpause = audio.onerror = null; try { audio.pause(); } catch {} audio.src = ''; audio = null; }
   try { if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel(); } catch {}
+  if (nat) nat.Duna.stopSpeak().catch(() => {});
   if (btn) { btn.classList.remove('on', 'busy'); btn = null; }
   notify();
 }
@@ -62,8 +63,33 @@ export function pickVoice(v = vozPref()) {
   if (best) { S.prefs.ia = { ...(S.prefs.ia || {}), ['voiceURI_' + v]: best.voiceURI }; savePrefs(); }
   return best;
 }
-function deviceSpeak(text, my, end) {
-  if (typeof speechSynthesis === 'undefined') { end(); return; }
+// En la app Android (WebView sin speechSynthesis): TextToSpeech nativo de DunaNative (APK 1.0.10+), voz fija por nombre
+let nat = null, natTried = false;
+async function native() {
+  if (natTried) return nat; natTried = true;
+  if (!document.documentElement.classList.contains('native')) return null;
+  try { const N = await import('../../services/native.js'); const i = await N.nativeInfo(); if (i?.tts) nat = { Duna: N.Duna }; } catch {}
+  return nat;
+}
+const NAT_FEM = /(esc|sfb|eea|eec|eee|esa|female)/i, NAT_MAS = /(esd|esf|eed|eef|esb|male)/i;
+async function nativeSpeak(text, my, end) {
+  const { Duna } = nat; const v = vozPref(), cfg = VOCES[v];
+  let name = S.prefs.ia?.['natVoice_' + v];
+  if (!name) {
+    const { voices = [] } = await Duna.ttsVoices().catch(() => ({}));
+    const order = ['es-CO', 'es-US', 'es-419', 'es-MX', 'es-ES'];
+    const rank = x => { const i = order.findIndex(o => o.toLowerCase() === x.lang.toLowerCase()); return (i < 0 ? 9 : i) * 10 + ((v === 'hombre' ? NAT_MAS : NAT_FEM).test(x.name.split('-x-')[1] || x.name) ? 0 : 5) + (x.local ? 0 : 1) + (x.installed === false ? 3 : 0); };
+    name = voices.slice().sort((a, b) => rank(a) - rank(b))[0]?.name || null;
+    if (name) { S.prefs.ia = { ...(S.prefs.ia || {}), ['natVoice_' + v]: name }; savePrefs(); }
+  }
+  if (my !== token) return;
+  const id = 'ia' + my; let h = null;
+  h = await Duna.addListener('tts', e => { if (e.id !== id) return; if (e.state === 'start') { btn?.classList.add('on'); notify(); } if (/done|error|stop/.test(e.state)) { h?.remove?.(); if (e.state !== 'stop') end(); } });
+  try { await Duna.speak({ text, voice: name, lang: 'es-CO', pitch: cfg.pitch, rate: cfg.rate, id }); } catch { h?.remove?.(); end(); }
+}
+async function deviceSpeak(text, my, end) {
+  if (await native()) { if (my === token) nativeSpeak(text, my, end); return; }
+  if (typeof speechSynthesis === 'undefined') { import('../../shared/ui.js').then(u => u.toast('La voz de IA DUNA no está disponible en este momento (sin cupo de voz y sin voz del teléfono). Actualiza la app para usar la voz del teléfono.', 4500)); end(); return; }
   const go = () => {
     if (my !== token) return;
     const voice = pickVoice(), cfg = VOCES[vozPref()];

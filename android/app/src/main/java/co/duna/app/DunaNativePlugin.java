@@ -165,6 +165,7 @@ public class DunaNativePlugin extends Plugin {
         o.put("sdk", Build.VERSION.SDK_INT);
         o.put("version", BuildConfig.VERSION_NAME);
         o.put("dl", 2); // 1.0.10+: descargas con progreso e instalador de APK
+        o.put("tts", 1); // 1.0.10+: voz del teléfono para IA DUNA (TextToSpeech, una sola voz)
         o.put("canInstall", Build.VERSION.SDK_INT < 26 || getContext().getPackageManager().canRequestPackageInstalls());
         o.put("brand", Build.MANUFACTURER == null ? "" : Build.MANUFACTURER.toLowerCase(java.util.Locale.ROOT));
         o.put("reply", Store.reply(getContext()) != null);
@@ -302,6 +303,62 @@ public class DunaNativePlugin extends Plugin {
         pendingShare = null;
         call.resolve(o);
     }
+
+
+    // ===== Voz del teléfono para IA DUNA: un solo TextToSpeech, QUEUE_FLUSH → nunca dos voces a la vez =====
+    private android.speech.tts.TextToSpeech tts; private boolean ttsReady = false; private final java.util.List<Runnable> ttsWait = new java.util.ArrayList<>();
+    private void withTts(Runnable r) {
+        if (ttsReady) { r.run(); return; }
+        ttsWait.add(r);
+        if (tts != null) return;
+        tts = new android.speech.tts.TextToSpeech(getContext().getApplicationContext(), st -> {
+            ttsReady = st == android.speech.tts.TextToSpeech.SUCCESS;
+            if (ttsReady) tts.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener() {
+                @Override public void onStart(String id) { JSObject o = new JSObject(); o.put("id", id); o.put("state", "start"); notifyListeners("tts", o); }
+                @Override public void onDone(String id) { JSObject o = new JSObject(); o.put("id", id); o.put("state", "done"); notifyListeners("tts", o); }
+                @Override public void onError(String id) { JSObject o = new JSObject(); o.put("id", id); o.put("state", "error"); notifyListeners("tts", o); }
+                @Override public void onStop(String id, boolean interrupted) { JSObject o = new JSObject(); o.put("id", id); o.put("state", "stop"); notifyListeners("tts", o); }
+            });
+            java.util.List<Runnable> w = new java.util.ArrayList<>(ttsWait); ttsWait.clear();
+            for (Runnable x : w) x.run();
+        });
+    }
+    /** Voces en español instaladas: [{name, lang, local, quality}] */
+    @PluginMethod public void ttsVoices(PluginCall call) {
+        withTts(() -> {
+            com.getcapacitor.JSArray arr = new com.getcapacitor.JSArray();
+            try { if (ttsReady && tts.getVoices() != null) for (android.speech.tts.Voice v : tts.getVoices()) {
+                if (v.getLocale() == null) continue;
+                String lg = v.getLocale().getLanguage();
+                if (!"es".equals(lg) && !"spa".equals(lg)) continue;
+                boolean missing = v.getFeatures() != null && v.getFeatures().contains(android.speech.tts.TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED);
+                JSObject o = new JSObject(); o.put("installed", !missing); o.put("name", v.getName()); o.put("lang", v.getLocale().toLanguageTag()); o.put("local", !v.isNetworkConnectionRequired()); o.put("quality", v.getQuality()); arr.put(o);
+            } } catch (Exception ignored) {}
+            JSObject r = new JSObject(); r.put("ok", ttsReady); r.put("voices", arr); try { r.put("total", tts.getVoices() == null ? -1 : tts.getVoices().size()); r.put("engine", tts.getDefaultEngine()); } catch (Exception ignored) {} call.resolve(r);
+        });
+    }
+    /** Lee un texto con UNA voz fija (name) y tono/velocidad dados. Corta cualquier lectura anterior. */
+    @PluginMethod public void speak(PluginCall call) {
+        final String text = call.getString("text", ""), name = call.getString("voice", null), lang = call.getString("lang", "es-CO"), id = call.getString("id", "u" + System.currentTimeMillis());
+        final float pitch = call.getFloat("pitch", 1f), rate = call.getFloat("rate", 1f);
+        withTts(() -> {
+            if (!ttsReady) { call.reject("La voz del teléfono no está disponible"); return; }
+            try {
+                tts.stop();
+                android.speech.tts.Voice chosen = null;
+                if (name != null && tts.getVoices() != null) for (android.speech.tts.Voice v : tts.getVoices()) if (name.equals(v.getName())) { chosen = v; break; }
+                if (chosen != null) tts.setVoice(chosen); else tts.setLanguage(java.util.Locale.forLanguageTag(lang));
+                tts.setPitch(pitch); tts.setSpeechRate(rate);
+                android.os.Bundle b = new android.os.Bundle();
+                int max = android.speech.tts.TextToSpeech.getMaxSpeechInputLength() - 10;
+                String t = text.length() > max ? text.substring(0, max) : text;
+                tts.speak(t, android.speech.tts.TextToSpeech.QUEUE_FLUSH, b, id);
+                JSObject r = new JSObject(); r.put("id", id); r.put("voice", chosen != null ? chosen.getName() : null); call.resolve(r);
+            } catch (Exception e) { call.reject(e.getMessage()); }
+        });
+    }
+    @PluginMethod public void stopSpeak(PluginCall call) { if (tts != null && ttsReady) tts.stop(); call.resolve(); }
+    @Override protected void handleOnDestroy() { if (tts != null) { tts.shutdown(); tts = null; ttsReady = false; } super.handleOnDestroy(); }
 
     static JSONObject unused() { return null; }
 }
