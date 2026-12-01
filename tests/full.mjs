@@ -269,7 +269,7 @@ try {
     ok('Respuestas rápidas con "/"', pop && await textIn(B, '.mrow', 'Hola, ¿cómo vas? ' + stamp, 15000));
   });
   await step('Silenciar / Archivar / Etiquetas', async () => {
-    await A.evaluate(() => document.querySelector('.rail-btn[data-tab="chats"]').click()); await sleep(300);
+    await A.evaluate(() => { const b = document.querySelector('.rail-btn[data-tab="chats"]'); b ? b.click() : window.__duna.setTab('chats'); }); await sleep(300);
     const rowSel = n => A.evaluateHandle(t => [...document.querySelectorAll('.chat-row')].find(r => r.querySelector('.title')?.innerText.trim() === t), n);
     let r = (await rowSel(users.b.n)).asElement(); let bx = await r.boundingBox(); await A.mouse.click(bx.x + 80, bx.y + 20, { button: 'right' }); await A.waitForSelector('.ctx');
     await clickMenu(A, 'Silenciar'); await sleep(300); await clickMenu(A, '8 horas');
@@ -336,7 +336,7 @@ try {
     ok('Reportar mensaje', await textIn(B, '#toasts', 'Reporte enviado', 8000));
   });
   await step('Grupo y admins', async () => {
-    await A.evaluate(() => document.querySelector('.rail-btn[data-tab="chats"]').click());
+    await A.evaluate(() => { const b = document.querySelector('.rail-btn[data-tab="chats"]'); b ? b.click() : window.__duna.setTab('chats'); });
     await A.click('#fab-new'); await A.waitForSelector('.sheet .person.action'); await clickText(A, '.sheet .person.action', 'Nuevo grupo');
     await A.waitForFunction(() => document.querySelector('.sheet h2')?.innerText.includes('participantes')); await sleep(400);
     await A.evaluate(n => [...document.querySelectorAll('.sheet label.person')].find(e => e.innerText.includes(n)).querySelector('input').click(), users.b.n);
@@ -359,7 +359,7 @@ try {
     globalThis.__groupName = g;
   });
   await step('Comunidad', async () => {
-    await A.evaluate(() => document.querySelector('.rail-btn[data-tab="communities"]').click()); await A.waitForSelector('#new-community'); await A.click('#new-community');
+    await A.evaluate(() => { const b = document.querySelector('.rail-btn[data-tab="communities"]'); b ? b.click() : window.__duna.setTab('communities'); }); await A.waitForSelector('#new-community'); await A.click('#new-community');
     await A.waitForSelector('#group-title'); const cn = 'Comunidad ' + stamp; await A.type('#group-title', cn); await A.click('#group-create');
     const shown = await waitFn(A, t => [...document.querySelectorAll('.sheet h2, .com-card')].some(e => e.innerText.includes(t)), cn, 20000);
     await A.waitForSelector('.sheet .invite-link', { timeout: 15000 }).catch(() => {}); await sleep(500);
@@ -375,7 +375,7 @@ try {
     ok('Comunidad: crear y unirse por enlace', shown && joined, link.slice(0, 60)); await closeSheets(B);
   });
   await step('Canal', async () => {
-    await A.evaluate(() => document.querySelector('.rail-btn[data-tab="chats"]').click());
+    await A.evaluate(() => { const b = document.querySelector('.rail-btn[data-tab="chats"]'); b ? b.click() : window.__duna.setTab('chats'); });
     await A.click('#fab-new'); await A.waitForSelector('.sheet .person.action'); await clickText(A, '.sheet .person.action', 'Nuevo canal');
     await A.waitForSelector('#group-title'); const ch = 'Canal ' + stamp; await A.type('#group-title', ch); await A.click('#group-create');
     await A.waitForFunction(t => document.querySelector('#conv-head')?.innerText.includes(t), { timeout: 15000 }, ch);
@@ -383,21 +383,21 @@ try {
     await A.evaluate(() => { const l = [...document.querySelectorAll('.sheet .switch.row')].find(x => x.innerText.includes('Canal público')); const i = l.querySelector('input'); if (!i.checked) i.click(); }); await sleep(1200); await closeSheets(A);
     await send(A, 'Aviso del canal ' + stamp);
     await B.evaluate(() => document.querySelector('.conv-head .back')?.click()); await sleep(300);
-    await B.evaluate(() => document.querySelector('.tab[data-tab="updates"]').click()); await sleep(1500);
+    await B.evaluate(() => { const b = document.querySelector('.tab[data-tab="updates"]'); b ? b.click() : window.__duna.setTab('updates'); }); await sleep(1500);
     await B.evaluate(() => [...document.querySelectorAll('.updates .btn.ghost')].find(b => b.innerText.includes('Explorar'))?.click());
     await B.waitForSelector('.sheet input[type=search]'); await B.type('.sheet input[type=search]', stamp); await sleep(2000);
     await B.evaluate(() => [...document.querySelectorAll('.sheet .btn.primary.sm')].find(b => b.innerText.includes('Seguir'))?.click()); await sleep(2500); await closeSheets(B);
     const follows = await B.evaluate(t => [...window.__duna.S.chats.values()].some(c => c.type === 'channel' && c.title === t), ch);
-    await B.evaluate(() => document.querySelector('.tab[data-tab="chats"]').click()); await sleep(500);
+    await B.evaluate(() => { const b = document.querySelector('.tab[data-tab="chats"]'); b ? b.click() : window.__duna.setTab('chats'); }); await sleep(500);
     let seen = false; if (follows) { await openChatWith(B, ch); seen = await textIn(B, '.mrow', 'Aviso del canal ' + stamp, 10000); }
     ok('Canal: crear, seguir y leer publicaciones', follows && seen);
     ok('Canal: seguidores no pueden escribir', seen && await B.evaluate(() => !document.getElementById('msg-input') && !!document.querySelector('.readonly-bar')));
   });
   await step('Estados', async () => {
-    await A.evaluate(() => document.querySelector('.rail-btn[data-tab="updates"]').click()); await A.waitForSelector('#new-story'); await A.click('#new-story');
+    await A.evaluate(() => { const b = document.querySelector('.rail-btn[data-tab="updates"]'); b ? b.click() : window.__duna.setTab('updates'); }); await A.waitForSelector('#new-story'); await A.click('#new-story');
     await A.waitForSelector('.story-text'); await A.type('.story-text', 'Estado ' + stamp); await A.click('#story-publish'); await sleep(1500);
     await B.evaluate(() => document.querySelector('.conv-head .back')?.click()); await sleep(300);
-    await B.evaluate(() => document.querySelector('.tab[data-tab="updates"]').click());
+    await B.evaluate(() => { const b = document.querySelector('.tab[data-tab="updates"]'); b ? b.click() : window.__duna.setTab('updates'); });
     const seen = await textIn(B, '.updates', users.a.n, 15000);
     await B.evaluate(n => [...document.querySelectorAll('.story-row')].find(e => e.innerText.includes(n))?.click(), users.a.n);
     ok('Estados 24 h (publicar y ver)', seen && await textIn(B, '.story-viewer', 'Estado ' + stamp, 10000));
@@ -405,11 +405,11 @@ try {
   });
   await step('Mensaje programado llega', async () => {
     const wait = Math.max(0, 150000 - (Date.now() - (globalThis.__schedAt || Date.now())));
-    await B.evaluate(() => document.querySelector('.tab[data-tab="chats"]').click()); await sleep(300);
+    await B.evaluate(() => { const b = document.querySelector('.tab[data-tab="chats"]'); b ? b.click() : window.__duna.setTab('chats'); }); await sleep(300);
     ok('Mensaje programado se envía solo a la hora', await textIn(B, '.chat-row, .mrow', 'Programado ' + stamp, wait + 30000));
   });
   await step('Llamadas', async () => {
-    await openChatWith(A, users.b.n); await B.evaluate(() => document.querySelector('.tab[data-tab="chats"]').click()); await sleep(400);
+    await openChatWith(A, users.b.n); await B.evaluate(() => { const b = document.querySelector('.tab[data-tab="chats"]'); b ? b.click() : window.__duna.setTab('chats'); }); await sleep(400);
     await A.click('.conv-head [aria-label="Llamada de voz"]');
     const rang = await B.waitForSelector('#call-accept', { timeout: 20000 }).then(() => true, () => false);
     ok('Llamada de voz: timbre en el otro dispositivo', rang);
@@ -434,9 +434,9 @@ try {
       ok('Videollamada: cámara y señalización', v.every(Boolean)); await shot(A, '09-videollamada-1366');
       await B.evaluate(() => document.getElementById('call-hang').click()); await sleep(1500);
     } else ok('Videollamada: cámara y señalización', false, 'no sonó');
-    await A.evaluate(() => document.querySelector('.rail-btn[data-tab="calls"]').click()); await sleep(1200);
+    await A.evaluate(() => { const b = document.querySelector('.rail-btn[data-tab="calls"]'); b ? b.click() : window.__duna.setTab('calls'); }); await sleep(1200);
     ok('Historial de llamadas', await textIn(A, '.side', users.b.n, 8000)); await shot(A, '10-llamadas-1366');
-    await A.evaluate(() => document.querySelector('.rail-btn[data-tab="chats"]').click());
+    await A.evaluate(() => { const b = document.querySelector('.rail-btn[data-tab="chats"]'); b ? b.click() : window.__duna.setTab('chats'); });
   });
   await step('Llamada grupal', async () => {
     await openChatWith(A, globalThis.__groupName); await openChatWith(B, globalThis.__groupName);
@@ -489,6 +489,7 @@ try {
     await openChatWith(B, users.a.n).catch(() => {}); await sleep(800); await shot(B, '15-chat-movil-390');
   });
   await step('Eliminar cuenta', async () => {
+    if (process.env.DUNA_SKIP_DELETE === '1') { console.log('   (omitido: DUNA_SKIP_DELETE=1, no se borra la cuenta temporal)'); return; }
     await openSettingsRow(B, 'Cuenta'); await B.waitForSelector('.sheet .btn.danger'); await clickText(B, '.sheet .btn.danger', 'Eliminar mi cuenta');
     await B.waitForSelector('.sheet .btn.danger'); await sleep(300); await B.evaluate(() => [...document.querySelectorAll('.sheet .btn.danger')].pop().click());
     await B.waitForSelector('.sheet input'); await B.type('.sheet input', 'ELIMINAR'); await clickText(B, '.sheet .btn.primary', 'Guardar');

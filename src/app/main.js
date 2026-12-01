@@ -496,5 +496,5 @@ export async function logout() {
 }
 window.addEventListener('online', () => document.body.classList.remove('offline'));
 window.addEventListener('offline', () => document.body.classList.add('offline'));
-window.__duna = window.__duna || {}; window.__duna.S = S;
+window.__duna = window.__duna || {}; window.__duna.S = S; window.__duna.setTab = setTab; // pruebas: abrir pestañas que ya no están en la barra
 boot();

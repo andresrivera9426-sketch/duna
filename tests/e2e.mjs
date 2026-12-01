@@ -127,7 +127,7 @@ try {
 
   // grupo
   await A.evaluate(() => document.querySelector('.conv-head [aria-label="Más opciones"]')); 
-  await A.evaluate(() => document.querySelector('.rail-btn[data-tab="chats"]').click());
+  await A.evaluate(() => { const b = document.querySelector('.rail-btn[data-tab="chats"]'); b ? b.click() : window.__duna.setTab('chats'); });
   await A.click('#fab-new'); await A.waitForSelector('.sheet .person.action'); await A.evaluate(() => [...document.querySelectorAll('.sheet .person.action')].find(e => e.innerText.includes('Nuevo grupo')).click());
   await A.waitForFunction(() => document.querySelectorAll('.sheet').length && document.querySelector('.sheet h2')?.innerText.includes('participantes'));
   await sleep(400);
@@ -147,11 +147,13 @@ try {
   await A.keyboard.press('Escape'); await sleep(300);
 
   // estado
-  await A.evaluate(() => document.querySelector('.rail-btn[data-tab="updates"]').click()); await A.waitForSelector('#new-story'); await A.click('#new-story');
+  // Estados ya no está en la barra: se abre con el acceso rápido «Estado» (que abre «Nuevo estado»)
+  await A.evaluate(() => { const r = document.querySelector('.rail-btn[data-tab="updates"]'); r ? r.click() : window.__duna.setTab('updates'); });
+  await A.waitForSelector('#new-story'); await A.click('#new-story');
   await A.waitForSelector('.story-text'); await A.type('.story-text', 'Estado de prueba ' + stamp); await A.click('#story-publish');
   await sleep(1500);
   await B.evaluate(() => document.querySelector('.conv-head .back')?.click()); await sleep(400);
-  await B.evaluate(() => document.querySelector('.tab[data-tab="updates"]').click());
+  await B.evaluate(() => { const t = document.querySelector('.tab[data-tab="updates"]'); t ? t.click() : window.__duna.setTab('updates'); }); await sleep(900);
   ok('B ve el estado de A', await textIn(B, '.updates', users.a.n, 15000));
   await B.screenshot({ path: OUT + '/novedades-movil-390.png' });
   await B.evaluate(n => [...document.querySelectorAll('.story-row')].find(e => e.innerText.includes(n))?.click(), users.a.n);
@@ -159,9 +161,9 @@ try {
   await B.keyboard.press('Escape');
 
   // llamada 1:1
-  await A.evaluate(() => document.querySelector('.rail-btn[data-tab="chats"]').click()); await sleep(400);
+  await A.evaluate(() => { const b = document.querySelector('.rail-btn[data-tab="chats"]'); b ? b.click() : window.__duna.setTab('chats'); }); await sleep(400);
   await openChatWith(A, users.b.n);
-  await B.evaluate(() => document.querySelector('.tab[data-tab="chats"]').click()); await sleep(400);
+  await B.evaluate(() => { const b = document.querySelector('.tab[data-tab="chats"]'); b ? b.click() : window.__duna.setTab('chats'); }); await sleep(400);
   await A.click('.conv-head [aria-label="Llamada de voz"]');
   const rang = await B.waitForSelector('#call-accept', { timeout: 20000 }).then(() => true, () => false);
   ok('B recibe la llamada entrante (timbre)', rang);
