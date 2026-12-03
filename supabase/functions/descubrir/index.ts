@@ -3,6 +3,7 @@
 // unos minutos. No se guarda nada en la base de datos salvo el contador de uso por persona (public.rl_take).
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import * as TM from './tmdb.ts';
+import * as PL from './pelis.ts';
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
 const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
 const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
@@ -230,6 +231,15 @@ Deno.serve(async (req) => {
     const d = await tmDeps(); if (!TM.hasKey(d)) return json({ items: [], sinClave: true, attr: TM_ATTR });
     try { return json(type === 'cartelera' ? { ...(await TM.lista(d, b)), attr: TM_ATTR } : { ...(await TM.ficha(d, b, ytEmbeddable)), attr: TM_ATTR }); }
     catch (e) { console.error('cartelera', String((e as Error).message).slice(0, 120)); return json({ error: 'La cartelera no respondió. Intenta de nuevo en un momento.' }, 502); }
+  }
+  if (type === 'pelis') { // Películas completas gratis de canales oficiales de YouTube (se revisan y renuevan solas en segundo plano)
+    try {
+      const td = await tmDeps(); const pd: PL.PDeps = { fetch, head: ytHead, cacheGet: td.cacheGet!, cacheSet: td.cacheSet!, tmdb: TM.hasKey(td) ? td : null };
+      let r = await PL.catalogo(pd);
+      if (!r.total) { await PL.mantener(pd, { canales: 6, videos: 24 }); r = await PL.catalogo(pd); }
+      else { const job = PL.mantener(pd, { canales: 2, videos: 60 }).catch(e => console.error('pelis', String(e).slice(0, 120))); (globalThis as any).EdgeRuntime?.waitUntil?.(job); }
+      return json({ ...r, ads: 'Puede incluir anuncios de la plataforma', attr: TM_ATTR });
+    } catch (e) { console.error('pelis', String((e as Error).message).slice(0, 120)); return json({ error: 'Las películas no respondieron. Intenta de nuevo en un momento.' }, 502); }
   }
   if (type === 'cine-buscar') { try { return json({ items: await cineSearch(String(b?.q || '').slice(0, 60)) }); } catch { return json({ error: 'Internet Archive no respondió. Intenta de nuevo.' }, 502); } }
   if (type === 'cine-item') { try { return json(await cineItem(String(b?.id || ''))); } catch (e) { return json({ error: (e as Error).message }, 422); } }

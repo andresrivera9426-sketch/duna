@@ -52,7 +52,7 @@ const clickAndPopup = async (sel) => { const n = popups.length; await p.click(se
 if (!MOCK && tabs[0] === 'En cines') {
   // Servidor real con clave TMDB: datos reales, capturas real-*
   const R = OUT + '/real-';
-  ok(tabs.join() === 'En cines,Próximos estrenos,En plataformas,Tendencias,Clásicos gratis', 'Con la clave: 5 pestañas con datos reales');
+  ok(tabs.join() === 'En cines,Películas completas gratis,Próximos estrenos,En plataformas,Tendencias,Clásicos gratis', 'Con la clave: 6 pestañas (Películas completas gratis junto a la cartelera, antes de Clásicos gratis)');
   await p.waitForSelector('.cin-card'); await sleep(3000);
   const n1 = await p.$$eval('.cin-card', c => c.length), im = await p.$$eval('.cin-card img', c => c.filter(i => i.complete && i.naturalWidth > 0).length);
   ok(n1 >= 15, `En cines (Colombia): ${n1} títulos, ${im} pósters ya cargados en pantalla`);
@@ -96,7 +96,7 @@ if (!MOCK && tabs[0] === 'En cines') {
   ok((await p.$$eval('.cin-card', c => c.length)) >= 10, 'Tendencias de la semana');
   await p.screenshot({ path: R + 'tendencias.png' });
 } else if (!MOCK) {
-  ok(tabs.join() === 'Cines y plataformas,Clásicos gratis', 'Sin clave TMDB: «Cines y plataformas» y «Clásicos gratis» (la cartelera aparece sola cuando el servidor tenga la clave)');
+  ok(tabs.join() === 'Cines y plataformas,Películas completas gratis,Clásicos gratis', 'Sin clave TMDB: «Cines y plataformas», «Películas completas gratis» y «Clásicos gratis» (la cartelera aparece sola cuando el servidor tenga la clave)');
   const cines = await p.$$eval('#cin-cines .lt', b => b.map(x => x.querySelector('b').textContent));
   ok(cines.join() === 'Cine Colombia,Cinemark,Cineprox (antes Procinal),Royal Films', 'Cadenas: ' + cines.join(', '));
   const pl = await p.$$eval('#cin-plat .lt', b => b.length); ok(pl === 13, `Plataformas en Colombia: ${pl}`);
@@ -109,7 +109,7 @@ if (!MOCK && tabs[0] === 'En cines') {
   ok((await p.$$eval('.cine-card', c => c.length)) >= 10, 'Clásicos gratis sigue con la lista verificada');
   await p.screenshot({ path: OUT + '/cine-clasicos.png' });
 } else {
-  ok(tabs.join() === 'En cines,Próximos estrenos,En plataformas,Tendencias,Clásicos gratis', 'Con cartelera: 5 pestañas');
+  ok(tabs.join() === 'En cines,Películas completas gratis,Próximos estrenos,En plataformas,Tendencias,Clásicos gratis', 'Con cartelera: 6 pestañas');
   await p.waitForSelector('.cin-card'); await sleep(1500);
   const cards = await p.$$eval('.cin-card', c => c.map(x => ({ t: x.querySelector('h3').textContent, img: !!x.querySelector('img'), r: x.querySelector('.cin-r')?.textContent })));
   ok(cards.length === 4 && cards.every(c => c.img) && cards[0].r === '★ 7,4', 'En cines: pósters con calificación');

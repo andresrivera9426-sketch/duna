@@ -7,7 +7,7 @@ const API = 'https://api.themoviedb.org/3';
 const IMG = (p: string | null | undefined, s: string) => p ? `https://image.tmdb.org/t/p/${s}${p}` : null;
 const mem = new Map<string, { at: number; data: any }>();
 export const hasKey = (d: Deps) => !!(d.token || d.apiKey);
-async function tm(d: Deps, path: string, q: Record<string, string | number | undefined> = {}) {
+export async function tm(d: Deps, path: string, q: Record<string, string | number | undefined> = {}) {
   const u = new URL(API + path);
   for (const [k, v] of Object.entries(q)) if (v !== undefined && v !== '') u.searchParams.set(k, String(v));
   if (!d.token && d.apiKey) u.searchParams.set('api_key', d.apiKey);

@@ -1,10 +1,12 @@
 // Cine: cartelera de Colombia, próximos estrenos, lo nuevo en plataformas y tendencias (TMDB + JustWatch vía servidor, con
 // tráiler oficial de YouTube y "dónde verla"). DUNA no transmite estrenos: abre los cines y plataformas oficiales.
+// "Películas completas gratis": películas enteras de canales oficiales de YouTube (distribuidoras o dueños de los derechos),
+// revisadas por el servidor (más de 60 min, insertables, disponibles en Colombia) y completadas con TMDB cuando coinciden.
 // Sección secundaria "Clásicos gratis": películas completas de dominio público o CC desde Internet Archive (lista verificada
 // en public.cine_titles y búsqueda limitada a obras anteriores a 1930 que el servidor vuelve a revisar).
 import { h, icon, toast, debounce } from '../../shared/ui.js';
 import { ensureCss, feed, local, img, empty, loading, batched } from '../../shared/kit.js';
-import { openContent, registerViewer } from '../../shared/reader.js';
+import { openContent, registerViewer, socialOf } from '../../shared/reader.js';
 import { sb } from '../../services/sb.js';
 // El servidor revisa año y licencia de cada resultado de búsqueda y elige el archivo mp4 (respuesta sin 'items', por eso no usa feed).
 async function itemSrc(id) {
@@ -132,6 +134,79 @@ registerViewer('peli', (ctx, it) => {
   }).catch(e => { box.innerHTML = ''; box.append(h('p', { class: 'muted center' }, e.message)); });
 });
 
+// ===== Películas completas gratis (canales oficiales de YouTube) =====
+const hm = m => m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min` : m + ' min';
+const LANG = { es: 'Español', en: 'Inglés' };
+function gratisCard(x) {
+  const open = () => openContent({ kind: 'pelicompleta', url: 'https://www.youtube.com/watch?v=' + x.v, title: x.t, sub: x.cn, ...x });
+  return h('article', { class: 'cin-card pg-card', role: 'listitem', tabindex: 0, dataset: { v: x.v }, onclick: open, onkeydown: e => e.key === 'Enter' && open() },
+    h('div', { class: 'pg-thumb' }, img(x.i), h('span', { class: 'vd-play' }, icon('play', 20)), h('span', { class: 'pg-len' }, hm(x.min)), x.r ? stars(x.r) : null, x.lang === 'en' ? h('span', { class: 'cin-tag' }, 'Inglés') : null),
+    h('h3', null, x.t), h('small', null, [x.y, x.g[0], x.cn].filter(Boolean).join(' · ')));
+}
+// Atribución de TMDB (solo cuando la ficha se completó con TMDB)
+const PG_ATTR = () => h('p', { class: 'fine center cin-attr' }, h('a', { href: 'https://www.themoviedb.org/', target: '_blank', rel: 'noopener', class: 'tmdb-l' }, h('img', { src: 'icons/tmdb.svg', alt: 'TMDB', width: 110, height: 14 })), h('br'), 'Póster, sinopsis y nota: este producto usa la API de TMDB pero no está respaldado ni certificado por TMDB.');
+const YT_ERR = { 2: 'El enlace del video no es válido.', 5: 'Este video no se puede reproducir aquí.', 100: 'El canal retiró este video o lo hizo privado.', 101: 'YouTube no permite ver este video aquí o en tu país.', 150: 'YouTube no permite ver este video aquí o en tu país.', 153: 'YouTube no permite ver este video aquí.' };
+registerViewer('pelicompleta', (ctx, x) => {
+  dispatchEvent(new Event('duna:media'));
+  ctx.layer.classList.add('cin-layer', 'pg-layer');
+  const yt = socialOf('https://www.youtube.com/watch?v=' + x.v);
+  const ch = 'https://www.youtube.com/channel/' + x.c;
+  // Reproductor oficial de YouTube (sin bloquear sus anuncios). Con la API del iframe se sabe si YouTube no deja verla aquí.
+  const fr = h('iframe', { src: yt.embed + '&enablejsapi=1&origin=' + encodeURIComponent(location.origin), title: x.t, allow: 'autoplay; encrypted-media; picture-in-picture; fullscreen', allowfullscreen: true, referrerpolicy: 'strict-origin-when-cross-origin', sandbox: 'allow-scripts allow-same-origin allow-popups allow-presentation allow-popups-to-escape-sandbox' });
+  const player = h('div', { class: 'rd-player soc-player pg-player', id: 'pg-player' }, fr);
+  const onMsg = e => {
+    if (!ctx.layer.isConnected) return removeEventListener('message', onMsg); // el visor ya se cerró
+    if (e.source !== fr.contentWindow) return; let m; try { m = typeof e.data === 'string' ? JSON.parse(e.data) : e.data; } catch { return; }
+    if (m?.event === 'onError') { player.dataset.err = m.info; player.append(h('div', { class: 'pg-err', id: 'pg-err' }, h('p', null, YT_ERR[m.info] || 'Este video no se puede reproducir ahora.'), h('button', { class: 'btn primary sm', onclick: () => ext('https://www.youtube.com/watch?v=' + x.v) }, 'Intentar en YouTube'))); }
+    if (m?.event === 'onReady' || m?.event === 'initialDelivery') player.dataset.ready = '1';
+  };
+  addEventListener('message', onMsg);
+  fr.addEventListener('load', () => { const hi = () => fr.contentWindow?.postMessage(JSON.stringify({ event: 'listening', id: 'pg', channel: 'widget' }), '*'); hi(); setTimeout(hi, 1500); });
+  ctx.body.append(player,
+    h('div', { class: 'cin-det pg-det' }, ...[
+      h('p', { class: 'fine cin-ads', id: 'pg-ads' }, icon('info', 14), ' Puede incluir anuncios de la plataforma · YouTube'),
+      h('p', { class: 'pg-src', id: 'pg-src' }, 'Publicada por ', h('a', { href: ch, target: '_blank', rel: 'noopener' }, x.cn), ` en YouTube · canal oficial de ${x.de}.`),
+      h('h2', null, x.t), x.to && x.to !== x.t ? h('small', { class: 'muted' }, x.to) : null,
+      h('p', { class: 'cin-meta' }, [x.y, hm(x.min), LANG[x.lang]].filter(Boolean).join(' · ')),
+      x.r != null ? h('div', { class: 'cin-chips' }, stars(x.r), x.votos ? h('small', null, x.votos.toLocaleString('es-CO') + ' votos en TMDB') : null) : null,
+      x.g?.length ? h('div', { class: 'cin-gen' }, x.g.map(g => h('span', null, g))) : null,
+      h('h4', null, 'Sinopsis'), h('p', { class: 'cin-syn' }, x.s || 'El canal no publicó sinopsis.'),
+      x.dir ? h('p', { class: 'fine' }, h('b', null, 'Dirección: '), x.dir) : null,
+      h('button', { class: 'btn ghost sm', onclick: () => ext('https://www.youtube.com/watch?v=' + x.v) }, icon('external', 14), ' Abrir en YouTube'),
+      x.tmdb ? PG_ATTR() : null].filter(Boolean)));
+});
+const gstate = { gen: '', canal: '', lang: 'es', orden: 'nuevas', q: '' }; // español primero; «Todos los idiomas» suma las de FilmRise y Popcornflix en inglés
+async function renderGratis(body, filt) {
+  body.append(loading());
+  try {
+    const r = await call({ type: 'pelis' });
+    body.innerHTML = '';
+    const grid = h('div', { class: 'cin-grid pg-grid', role: 'list', id: 'pg-grid' }), count = h('p', { class: 'fine', id: 'pg-count' });
+    const draw = () => {
+      const qq = gstate.q.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+      let l = r.items.filter(x => (!gstate.gen || x.g.includes(gstate.gen)) && (!gstate.canal || x.c === gstate.canal) && (!gstate.lang || x.lang === gstate.lang)
+        && (!qq || (x.t + ' ' + (x.to || '')).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().includes(qq)));
+      if (gstate.orden === 'nota') l = [...l].sort((a, b) => (b.r || 0) - (a.r || 0));
+      grid.innerHTML = ''; count.textContent = l.length + (l.length === 1 ? ' película' : ' películas');
+      if (!l.length) grid.append(empty('No hay películas con esos filtros.', 'film')); else batched(grid, l, gratisCard, 18);
+    };
+    const sel = (id, label, opts, key) => h('select', { id, 'aria-label': label, onchange: e => { gstate[key] = e.target.value; draw(); } }, opts.map(([v, t]) => h('option', { value: v, selected: v === gstate[key] }, t)));
+    const gens = h('div', { class: 'chips cin-gens', role: 'group', 'aria-label': 'Géneros' }, [['', 'Todas'], ...r.generos.map(g => [g.n, g.n])].map(([v, n]) =>
+      h('button', { class: 'chip' + (gstate.gen === v ? ' on' : ''), dataset: { gen: v }, onclick: e => { gstate.gen = v; gens.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === e.currentTarget)); draw(); } }, n)));
+    filt.append(gens, h('div', { class: 'cin-sel' },
+      sel('pg-canal', 'Canal', [['', 'Todos los canales'], ...r.canales.map(c => [c.id, c.n])], 'canal'),
+      sel('pg-lang', 'Idioma', [['', 'Todos los idiomas'], ['es', 'En español'], ['en', 'En inglés']], 'lang'),
+      sel('pg-orden', 'Orden', [['nuevas', 'Más recientes'], ['nota', 'Mejor calificadas']], 'orden')),
+      h('div', { class: 'searchbar' }, icon('search', 18), h('input', { type: 'search', id: 'pg-q', placeholder: 'Buscar en películas gratis', 'aria-label': 'Buscar película', value: gstate.q, oninput: debounce(e => { gstate.q = e.target.value.trim(); draw(); }, 250) })));
+    body.append(h('p', { class: 'fine pg-intro' }, 'Películas completas que sus distribuidores publican gratis en YouTube. DUNA revisa cada una: dura más de 60 minutos, se puede ver aquí y viene del canal oficial.'), count, grid,
+      h('section', { class: 'cin-sec', id: 'pg-canales' }, h('h4', { class: 'sec-t' }, 'Canales oficiales'),
+        h('div', { class: 'pg-chs' }, r.canales.map(c => h('button', { class: 'lt', type: 'button', onclick: () => ext('https://www.youtube.com/channel/' + c.id) }, h('span', { class: 'lt-ic', style: { background: '#C4302B' } }, ini(c.n)), h('b', null, c.n), h('small', null, c.de + ' · ' + c.k + ' películas'), h('span', { class: 'lt-go' }, icon('external', 14)))))),
+      r.actualizado ? h('p', { class: 'fine center' }, 'Actualizado ' + new Date(r.actualizado).toLocaleString('es-CO', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })) : null,
+      PG_ATTR());
+    if (!r.items.length) { grid.append(empty(r.pendientes ? 'Estamos revisando las películas de los canales oficiales. Vuelve en un minuto.' : 'No hay películas ahora.', 'film')); count.textContent = ''; } else draw();
+  } catch (e) { body.innerHTML = ''; body.append(empty(e.message, 'film'), h('button', { class: 'btn ghost sm center-b', onclick: () => { body.innerHTML = ''; filt.innerHTML = ''; renderGratis(body, filt); } }, 'Reintentar')); }
+}
+
 let state = { tab: 'cines', gen: 0, prov: 0, medio: 'peli', orden: 'popular' };
 export async function renderCine(side, head) {
   await ensureCss();
@@ -139,14 +214,15 @@ export async function renderCine(side, head) {
   side.append(head('Cine', []), tabs, filt, body);
   let probe = null; try { probe = await call({ type: 'cartelera', lista: 'cines' }); } catch {}
   const live = probe && !probe.sinClave;
-  const TABS = live ? [['cines', 'En cines'], ['proximos', 'Próximos estrenos'], ['plataformas', 'En plataformas'], ['tendencias', 'Tendencias'], ['clasicos', 'Clásicos gratis']]
-    : [['donde', 'Cines y plataformas'], ['clasicos', 'Clásicos gratis']];
+  const TABS = live ? [['cines', 'En cines'], ['gratis', 'Películas completas gratis'], ['proximos', 'Próximos estrenos'], ['plataformas', 'En plataformas'], ['tendencias', 'Tendencias'], ['clasicos', 'Clásicos gratis']]
+    : [['donde', 'Cines y plataformas'], ['gratis', 'Películas completas gratis'], ['clasicos', 'Clásicos gratis']];
   if (!TABS.some(t => t[0] === state.tab)) state.tab = TABS[0][0];
   const sel = (id, label, opts, val, on) => h('select', { id, 'aria-label': label, onchange: e => on(e.target.value) }, opts.map(([v, l]) => h('option', { value: v, selected: String(v) === String(val) }, l)));
   const show = async (t, keep) => {
     state.tab = t; tabs.querySelectorAll('.chip').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
     filt.innerHTML = ''; body.innerHTML = '';
     if (t === 'clasicos') return renderClasicos(body);
+    if (t === 'gratis') return renderGratis(body, filt);
     if (t === 'donde') { body.append(cinesBlock(), plataformasBlock()); return; }
     body.append(loading());
     try {
