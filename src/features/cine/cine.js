@@ -7,6 +7,7 @@
 import { h, icon, toast, debounce } from '../../shared/ui.js';
 import { ensureCss, feed, local, img, empty, loading, batched } from '../../shared/kit.js';
 import { openContent, registerViewer, socialOf } from '../../shared/reader.js';
+import { ytMode, ytPoster, ytTrack, ytContinueBtn, adsLabel, ADS as ADS_BASE } from '../../shared/ytpremium.js';
 import { sb } from '../../services/sb.js';
 // El servidor revisa año y licencia de cada resultado de búsqueda y elige el archivo mp4 (respuesta sin 'items', por eso no usa feed).
 async function itemSrc(id) {
@@ -124,7 +125,7 @@ registerViewer('peli', (ctx, it) => {
       h('div', { class: 'cin-hero', style: d.b ? { backgroundImage: `url(${d.b})` } : {} }, d.p ? h('img', { class: 'cin-hp', src: d.p, alt: 'Póster de ' + d.t }) : null,
         h('div', { class: 'cin-ht' }, h('h2', null, d.t), d.to && d.to !== d.t ? h('small', null, d.to) : null, h('div', { class: 'cin-chips' }, d.r != null ? stars(d.r) : null, d.v ? h('small', null, d.v.toLocaleString('es-CO') + ' votos') : null))),
       h('p', { class: 'cin-meta' }, meta.join(' · ')), d.g?.length ? h('div', { class: 'cin-gen' }, d.g.map(g => h('span', null, g))) : null,
-      trailer, tr ? h('p', { class: 'fine cin-ads' }, icon('info', 14), ' Puede incluir anuncios de la plataforma · tráiler oficial en YouTube') : null,
+      trailer, tr ? h('p', { class: 'fine cin-ads' }, icon('info', 14), ' ' + adsLabel() + ' · tráiler oficial en YouTube') : null,
       d.tag ? h('p', { class: 'cin-tagline' }, d.tag) : null,
       h('h4', null, 'Sinopsis'), h('p', { class: 'cin-syn', id: 'cin-syn' }, d.s || 'Todavía no hay sinopsis en español.'),
       donde,
@@ -152,19 +153,28 @@ registerViewer('pelicompleta', (ctx, x) => {
   const yt = socialOf('https://www.youtube.com/watch?v=' + x.v);
   const ch = 'https://www.youtube.com/channel/' + x.c;
   // Reproductor oficial de YouTube (sin bloquear sus anuncios). Con la API del iframe se sabe si YouTube no deja verla aquí.
-  const fr = h('iframe', { src: yt.embed + '&enablejsapi=1&origin=' + encodeURIComponent(location.origin), title: x.t, allow: 'autoplay; encrypted-media; picture-in-picture; fullscreen', allowfullscreen: true, referrerpolicy: 'strict-origin-when-cross-origin', sandbox: 'allow-scripts allow-same-origin allow-popups allow-presentation allow-popups-to-escape-sandbox' });
-  const player = h('div', { class: 'rd-player soc-player pg-player', id: 'pg-player' }, fr);
+  let fr = null, tracker = null;
+  const player = h('div', { class: 'rd-player soc-player pg-player', id: 'pg-player' });
   const onMsg = e => {
     if (!ctx.layer.isConnected) return removeEventListener('message', onMsg); // el visor ya se cerró
-    if (e.source !== fr.contentWindow) return; let m; try { m = typeof e.data === 'string' ? JSON.parse(e.data) : e.data; } catch { return; }
+    if (!fr || e.source !== fr.contentWindow) return; let m; try { m = typeof e.data === 'string' ? JSON.parse(e.data) : e.data; } catch { return; }
     if (m?.event === 'onError') { player.dataset.err = m.info; player.append(h('div', { class: 'pg-err', id: 'pg-err' }, h('p', null, YT_ERR[m.info] || 'Este video no se puede reproducir ahora.'), h('button', { class: 'btn primary sm', onclick: () => ext('https://www.youtube.com/watch?v=' + x.v) }, 'Intentar en YouTube'))); }
     if (m?.event === 'onReady' || m?.event === 'initialDelivery') player.dataset.ready = '1';
   };
   addEventListener('message', onMsg);
-  fr.addEventListener('load', () => { const hi = () => fr.contentWindow?.postMessage(JSON.stringify({ event: 'listening', id: 'pg', channel: 'widget' }), '*'); hi(); setTimeout(hi, 1500); });
+  const contBox = h('div', { class: 'yt-cont' });
+  const adsP = h('p', { class: 'fine cin-ads', id: 'pg-ads' }, icon('info', 14), ' ', h('span', null, ''));
+  const setAds = base => { adsP.lastChild.textContent = (base ? ADS_BASE : adsLabel()) + ' · YouTube'; };
+  // Reproductor oficial de YouTube (sin bloquear sus anuncios). Con la API del iframe se sabe si YouTube no deja verla aquí.
+  const mountFrame = () => {
+    player.innerHTML = ''; fr = h('iframe', { src: yt.embed, title: x.t, allow: 'autoplay; encrypted-media; picture-in-picture; fullscreen', allowfullscreen: true, referrerpolicy: 'strict-origin-when-cross-origin', sandbox: 'allow-scripts allow-same-origin allow-popups allow-presentation allow-popups-to-escape-sandbox allow-storage-access-by-user-activation' });
+    player.append(fr); tracker = ytTrack(fr);
+  };
+  if (ytMode() === 'app') { player.append(ytPoster({ id: x.v, onHere: () => { setAds(true); mountFrame(); const b = ytContinueBtn(x.v, { get t() { return tracker?.t || 0; } }); if (b) contBox.append(b); } })); setAds(false); }
+  else { mountFrame(); setAds(false); const b = ytContinueBtn(x.v, { get t() { return tracker?.t || 0; } }); if (b) contBox.append(b); }
   ctx.body.append(player,
     h('div', { class: 'cin-det pg-det' }, ...[
-      h('p', { class: 'fine cin-ads', id: 'pg-ads' }, icon('info', 14), ' Puede incluir anuncios de la plataforma · YouTube'),
+      adsP, contBox,
       h('p', { class: 'pg-src', id: 'pg-src' }, 'Publicada por ', h('a', { href: ch, target: '_blank', rel: 'noopener' }, x.cn), ` en YouTube · canal oficial de ${x.de}.`),
       h('h2', null, x.t), x.to && x.to !== x.t ? h('small', { class: 'muted' }, x.to) : null,
       h('p', { class: 'cin-meta' }, [x.y, hm(x.min), LANG[x.lang]].filter(Boolean).join(' · ')),

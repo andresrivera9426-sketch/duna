@@ -4,6 +4,7 @@
 import { h, icon, toast } from '../../shared/ui.js';
 import { ensureCss, feed, img, empty, loading } from '../../shared/kit.js';
 import { openContent } from '../../shared/reader.js';
+import { adsLabel } from '../../shared/ytpremium.js';
 export const ADS = 'Puede incluir anuncios de la plataforma';
 let listEl = null;
 export function watchChannel(c) {
@@ -33,7 +34,7 @@ export async function renderTV(side, head) {
   await ensureCss();
   listEl = h('div', { id: 'tv-list' });
   side.append(head('TV en vivo', [h('button', { class: 'icon-btn', title: 'Actualizar', 'aria-label': 'Actualizar', onclick: () => load(true) }, icon('rotate'))]),
-    h('p', { class: 'tv-ads' }, icon('info', 14), h('span', null, ADS + ' · Señales oficiales de cada canal en YouTube')),
+    h('p', { class: 'tv-ads' }, icon('info', 14), h('span', null, adsLabel(ADS) + ' · Señales oficiales de cada canal en YouTube')),
     listEl,
     h('p', { class: 'fine center dsc-foot' }, 'La señal digital de YouTube de cada canal puede no ser toda la programación de la TV abierta. DUNA solo muestra transmisiones oficiales y embebibles; nunca listas IPTV.'));
   load();

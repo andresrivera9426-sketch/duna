@@ -6,6 +6,7 @@
 import { sb } from '../services/sb.js';
 import { S } from '../services/state.js';
 import { h, icon, btn, toast, copyText, esc } from './ui.js';
+import { ytEmbed, ytMode, ytPoster, ytTrack, ytContinueBtn, adsLabel, ADS as ADS_BASE } from './ytpremium.js';
 
 const VIEWERS = {}; // registro extensible: registerViewer('kind', fn(layer, item))
 export function registerViewer(kind, fn) { VIEWERS[kind] = fn; }
@@ -30,7 +31,7 @@ export function socialOf(url) {
   const host = u.hostname.toLowerCase().replace(/^(www|m|mobile)\./, ''); const p = u.pathname.split('/').filter(Boolean);
   if (/^(youtube\.com|youtu\.be|youtube-nocookie\.com|music\.youtube\.com)$/.test(host)) {
     let id = null; try { id = ytId(url); } catch {} if (!id || !/^[\w-]{6,20}$/.test(id)) return null;
-    return { net: 'youtube', id, vert: p[0] === 'shorts', embed: `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&playsinline=1&rel=0` };
+    return { net: 'youtube', id, vert: p[0] === 'shorts', embed: ytEmbed(id) };
   }
   if (/(^|\.)tiktok\.com$/.test(host)) {
     const i = p.indexOf('video'), id = i >= 0 ? p[i + 1] : null;
@@ -147,15 +148,20 @@ registerViewer('social', (ctx, item) => {
   dispatchEvent(new Event('duna:media'));
   ctx.layer.classList.add('rd-media', 'rd-social'); ctx.setTitle(item.title || NETS[s.net]);
   const player = h('div', { class: 'rd-player soc-player' });
+  let tracker = null; const adsSpan = h('span', null, '');
+  const setAds = base => { adsSpan.textContent = (s.net === 'youtube' ? (base ? ADS_BASE : adsLabel()) : ADS_BASE) + ' · ' + NETS[s.net]; };
   const mount = x => {
     player.className = 'rd-player soc-player ' + (x.vert ? 'vert' : x.tall ? 'tall' : '') + ' net-' + x.net; player.innerHTML = '';
-    if (x.embed) player.append(h('iframe', { src: x.embed, title: NETS[x.net], allow: 'autoplay; encrypted-media; picture-in-picture; fullscreen; clipboard-write', allowfullscreen: true, referrerpolicy: 'strict-origin-when-cross-origin', sandbox: 'allow-scripts allow-same-origin allow-popups allow-presentation allow-popups-to-escape-sandbox' }));
+    if (x.embed) { const fr = h('iframe', { src: x.embed, title: NETS[x.net], allow: 'autoplay; encrypted-media; picture-in-picture; fullscreen; clipboard-write', allowfullscreen: true, referrerpolicy: 'strict-origin-when-cross-origin', sandbox: 'allow-scripts allow-same-origin allow-popups allow-presentation allow-popups-to-escape-sandbox allow-storage-access-by-user-activation' }); player.append(fr); if (x.net === 'youtube') tracker = ytTrack(fr); }
     else player.append(h('div', { class: 'soc-none' }, h('p', null, x.note || 'Buscando el reproductor oficial…')));
   };
-  mount(s);
+  const premiumApp = s.net === 'youtube' && ytMode() === 'app';
+  if (premiumApp) { player.className = 'rd-player soc-player ' + (s.vert ? 'vert' : '') + ' net-youtube'; player.append(ytPoster({ id: s.id, vert: s.vert, onHere: () => { setAds(true); mount(s); const b = ytContinueBtn(s.id, { get t() { return tracker?.t || 0; } }, s.vert); if (b) contBox.append(b); } })); setAds(false); }
+  else { mount(s); setAds(false); }
+  const contBox = h('div', { class: 'yt-cont' }); if (s.net === 'youtube' && !premiumApp) { const b = ytContinueBtn(s.id, { get t() { return tracker?.t || 0; } }, s.vert); if (b) contBox.append(b); }
   const info = h('div', { class: 'soc-info' }, h('div', { class: 'spinner sm' }));
   const sumBox = h('div', { class: 'rd-sum' });
-  ctx.body.append(player, h('div', { class: 'soc-meta' }, h('p', { class: 'soc-ads' }, icon('info', 14), h('span', null, 'Puede incluir anuncios de la plataforma · ' + NETS[s.net])), info, sumBox));
+  ctx.body.append(player, h('div', { class: 'soc-meta' }, h('p', { class: 'soc-ads' }, icon('info', 14), adsSpan), contBox, info, sumBox));
   socialMeta(item.url).then(d => {
     if (!s.embed) { const s2 = d.url && socialOf(d.url); if (s2?.embed) mount(s2); else if (s.net === 'tiktok' && /^\d+$/.test(d.embedId || '')) mount({ ...s, embed: `https://www.tiktok.com/player/v1/${d.embedId}?description=1&music_info=1&rel=0` }); else if (!s.note) mount({ ...s, note: 'Esta publicación no tiene reproductor oficial disponible.' }); }
     const text = [d.title, d.description].filter(Boolean).join('\n').replace(/&mdash;/g, '—').replace(/&amp;/g, '&'); const topics = topicsOf(text);
@@ -223,3 +229,4 @@ export function interceptLinks() {
   // window.open(...) también se queda dentro de la app
   const wo = window.open; window.open = (u, t, f) => (/^https?:|^data:image|^blob:/i.test(String(u || '')) && !f) ? (/^(data|blob):/.test(u) ? openContent({ kind: 'image', url: u }) : openLink(String(u)), null) : wo.call(window, u, t, f);
 }
+(window.__duna ||= {}).openContent = openContent; // gancho para pruebas

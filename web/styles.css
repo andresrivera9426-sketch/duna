@@ -947,3 +947,11 @@ a{color:var(--brand)}
 .form.center>*{flex-shrink:0}
 .banner-edit{flex:none}
 .av-edit{display:grid;place-items:center;flex:none;width:120px;height:120px;padding:0;border:0;background:none;overflow:visible}
+/* v116 · YouTube Premium */
+.yt-poster{position:relative;width:100%;aspect-ratio:16/9;background:#000;border-radius:12px;overflow:hidden;display:flex;align-items:flex-end;justify-content:center}
+.yt-poster.vert{aspect-ratio:9/16;max-height:70vh;width:auto;margin:0 auto}
+.yt-poster img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:brightness(.55)}
+.yt-poster-in{position:relative;display:flex;flex-direction:column;gap:.5rem;align-items:center;justify-content:center;width:100%;height:100%;padding:1rem;text-align:center}
+.yt-poster-in .btn.link{background:none;border:0;color:#fff;text-decoration:underline;font-size:.8rem;opacity:.9}
+.yt-cont{display:flex;margin:.25rem 0}.yt-cont:empty{display:none}
+.yt-set .yt-opts[hidden]{display:none}.yt-notes{padding-left:1.1rem;display:flex;flex-direction:column;gap:.35rem}
