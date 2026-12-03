@@ -1,6 +1,7 @@
 // Compartir dentro de DUNA: elige un chat y envía el contenido como mensaje (noticias, videos, radio, puntajes…)
 import { h, sheet, toast, debounce } from './ui.js';
-import { S, chatTitle, sendMessage } from '../services/state.js';
+import { autofix } from './autofix.js';
+import { S, chatTitle, sendMessage, isE2E } from '../services/state.js';
 import { chatAvatar } from './people.js';
 const IA_ID = 'ia-duna';
 export function shareToChat(text, { title = 'Compartir en un chat' } = {}) {
@@ -16,7 +17,7 @@ export function shareToChat(text, { title = 'Compartir en un chat' } = {}) {
     if (!rows.length) list.append(h('p', { class: 'muted center' }, all.length ? 'Sin resultados' : 'Aún no tienes chats'));
     for (const c of rows) list.append(h('button', { class: 'row share-row', role: 'listitem', dataset: { chat: c.id }, onclick: async () => {
       s.close();
-      try { const extra = note.value.trim(); await sendMessage(c.id, { kind: 'text', body: (extra ? extra + '\n\n' : '') + text }); toast('Enviado a ' + chatTitle(c)); }
+      try { let extra = note.value.trim(); if (extra) extra = (await autofix(extra, { e2e: isE2E(c) })).text; await sendMessage(c.id, { kind: 'text', body: (extra ? extra + '\n\n' : '') + text }); toast('Enviado a ' + chatTitle(c)); }
       catch (e) { toast(e.message || 'No se pudo enviar'); }
     } }, chatAvatar(c, 40), h('div', { class: 'grow' }, h('b', null, chatTitle(c)))));
   };

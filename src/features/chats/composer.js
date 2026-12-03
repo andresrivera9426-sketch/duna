@@ -39,11 +39,13 @@ export function composer(c) {
   const sendB = h('button', { type: 'button', class: 'send-btn', id: 'send-btn', 'aria-label': 'Enviar' }, icon('mic', 22));
   const panel = h('div', { class: 'emoji-panel', id: 'emoji-panel', hidden: true });
   const mention = h('div', { class: 'mention-pop', hidden: true });
+  // Adelanta la corrección cuando haces una pausa al escribir (así al enviar ya está lista y el mensaje sale al instante)
+  let fixT = 0; const fixSoon = () => { clearTimeout(fixT); fixT = setTimeout(() => import('../../shared/autofix.js').then(f => f.prefetch(ta.value.trim(), { e2e: isE2E(c) })).catch(() => {}), 900); };
   const updateBtn = () => { const has = ta.value.trim().length > 0 || editing; sendB.innerHTML = ''; sendB.append(icon(has ? (editing ? 'check' : 'send') : 'mic', 22)); sendB.classList.toggle('mic', !has); sendB.setAttribute('aria-label', has ? 'Enviar' : 'Grabar nota de voz'); };
   ta.addEventListener('input', () => {
     ta.style.height = 'auto'; ta.style.height = Math.min(Math.max(150, innerHeight * 0.4), ta.scrollHeight) + 'px'; wrap.classList.toggle('typing', !!ta.value); updateBtn(); if (ta.value) sendTyping('text');
     saveDraft(c.id, ta.value); if (!quickCheck(mention)) mentionCheck(c, mention);
-    predSoon();
+    predSoon(); fixSoon();
   });
   ta.addEventListener('keydown', e => {
     if (e.key === 'Enter' && !e.shiftKey && (S.prefs.enterSend !== false) && !matchMedia('(pointer:coarse)').matches) { e.preventDefault(); submit(); }
@@ -57,9 +59,11 @@ export function composer(c) {
     if (editing) {
       const m = editing; clearExtra(); ta.value = ''; updateBtn();
       try {
+        const { autofix, setOrig, delOrig } = await import('../../shared/autofix.js');
+        const fx = await autofix(text, { e2e: isE2E(c) }); const nt = fx.text;
         const enc = isE2E(c) ? await encryptFor(c.id, text, m.meta, m.media?.thumb) : null;
-        await rpc('edit_message', { p_id: m.id, p_body: enc ? null : text, p_enc: enc, p_meta: null });
-        m.body = text; m.edited_at = new Date().toISOString(); renderMsgs();
+        await rpc('edit_message', { p_id: m.id, p_body: enc ? null : nt, p_enc: enc, p_meta: null });
+        m.body = nt; m.edited_at = new Date().toISOString(); if (fx.orig) setOrig(m.id, fx.orig); else delOrig(m.id); renderMsgs();
       } catch (e) { toast(e.message); }
       return;
     }
@@ -70,7 +74,7 @@ export function composer(c) {
     const wantIA = iaMention(text) && await iaConsent();
     if (iaMention(text) && !wantIA) toast('IA DUNA no responderá: primero acepta el uso de IA DUNA.', 5000);
     let sent = null;
-    try { sent = await sendMessage(c.id, { kind: 'text', body: text, reply_to: r?.id || null, meta: lp ? { ...(meta || {}), lp } : meta }); } catch (e) { toast('No se envió: ' + e.message); }
+    try { sent = await sendMessage(c.id, { kind: 'text', body: text, reply_to: r?.id || null, meta: lp ? { ...(meta || {}), lp } : meta, fix: true }); } catch (e) { toast('No se envió: ' + e.message); }
     if (sent && wantIA) iaReplyInChat(c, sent.body ? sent : { ...sent, body: text }).catch(e => toast('IA DUNA no pudo responder: ' + e.message, 8000));
     else if (!sent && wantIA) toast('Tu mensaje no se envió, así que IA DUNA no respondió. Reintenta el envío.', 6000);
   };
@@ -323,7 +327,7 @@ export async function sendFile(chatId, it, { caption = '', viewOnce = false, hd 
       const full = { ...media, ...up };
       if (upv) { full.pv = upv.path; full.pv_size = upv.size; }
       local._up = { p: 1, st: 'send' };
-      return await sendMessage(chatId, { kind, body: caption || null, media: full, view_once: local.view_once, reply_to: replyTo, local });
+      return await sendMessage(chatId, { kind, body: caption || null, media: full, view_once: local.view_once, reply_to: replyTo, local, fix: true });
     } catch (e) {
       if (e.name === 'AbortError') { const arr = S.msgs.get(chatId) || []; const k = arr.indexOf(local); if (k >= 0) arr.splice(k, 1); emit('msgs', chatId); return null; }
       local._failed = true; local._error = humanErr(e, f, kind); local._up = { p: 0, st: 'err', err: local._error }; emit('rerender', local.id); throw e;

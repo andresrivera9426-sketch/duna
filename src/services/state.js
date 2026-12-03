@@ -142,7 +142,7 @@ export function upsertMsg(m) {
 }
 export function findMsg(chatId, id) { return (S.msgs.get(chatId) || []).find(m => m.id === id); }
 
-export async function sendMessage(chatId, { kind = 'text', body = null, meta = null, media = null, reply_to = null, view_once = false, forwarded = false, local: pre = null }) {
+export async function sendMessage(chatId, { kind = 'text', body = null, meta = null, media = null, reply_to = null, view_once = false, forwarded = false, local: pre = null, fix = false }) {
   const chat = S.chats.get(chatId);
   // `pre`: burbuja local que ya se mostraba mientras se subía el archivo (no se duplica)
   const client_id = pre?.client_id || crypto.randomUUID();
@@ -151,7 +151,13 @@ export async function sendMessage(chatId, { kind = 'text', body = null, meta = n
   if (!S.msgs.has(chatId)) S.msgs.set(chatId, []);
   if (pre) { Object.assign(pre, { media, body, meta, _failed: false }); emit('rerender', pre.id); } else { S.msgs.get(chatId).push(local); emit('msgs', chatId); }
   const row = { chat_id: chatId, sender_id: S.user.id, kind, reply_to, view_once, forwarded, client_id, media: media ? { ...media } : null, body, meta };
+  let fixedFrom = null;
   try {
+    // Autocorrección automática (IA DUNA): se muestra la burbuja al instante y, si la corrección llega a tiempo (≤3,5 s), se envía corregido; si no, el original
+    if (fix && (kind === 'text' || (body && ['image', 'video', 'document'].includes(kind))) && body) {
+      const { autofix } = await import('../shared/autofix.js'); const r = await autofix(body, { e2e: isE2E(chat) });
+      if (r.orig) { fixedFrom = r.orig; row.body = body = local.body = r.text; emit('rerender', local.id); }
+    }
     if (isE2E(chat)) {
       const thumb = media?.thumb; if (row.media) delete row.media.thumb;
       const enc = await encryptFor(chatId, body, meta, thumb);
@@ -165,6 +171,7 @@ export async function sendMessage(chatId, { kind = 'text', body = null, meta = n
     if (m.media && local._localUrl) m._localUrl = local._localUrl;
     if (m.media && local._localPv) m._localPv = local._localPv;
     m._up = null;
+    if (fixedFrom) { const { setOrig } = await import('../shared/autofix.js'); setOrig(m.id, fixedFrom); }
     upsertMsg(m);
     const c = S.chats.get(chatId); if (c) { c.last_message = m; c.last_message_at = m.created_at; c.archived = c.archived && !!c.muted_until; }
     emit('msgs', chatId); emit('chats');

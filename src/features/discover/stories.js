@@ -1,6 +1,7 @@
 // Estados (24 h) y directorio de canales
 import { sb, rpc } from '../../services/sb.js';
 import { h, icon, btn, toast, sheet, fmtListTime, fmtTime, debounce, confirmDialog } from '../../shared/ui.js';
+import { autofix } from '../../shared/autofix.js';
 import { S, nameOf, loadProfiles, sendMessage, refreshChat, loadChats } from '../../services/state.js';
 import { avatar } from '../../shared/people.js';
 import { setTab, renderSide } from '../../app/main.js';
@@ -73,7 +74,7 @@ export function newStory() {
   const go = async (kind, file) => {
     try {
       let media = null, body = null;
-      if (kind === 'text') { body = text.value.trim(); if (!body) return toast('Escribe algo'); }
+      if (kind === 'text') { body = text.value.trim(); if (!body) return toast('Escribe algo'); body = (await autofix(body)).text; }
       else {
         if (file.size > LIMITS.story && !file.type.startsWith('image/')) return toast('Máximo 10 MB por estado');
         let blob = file; media = { mime: file.type };
@@ -82,7 +83,7 @@ export function newStory() {
         const path = `${S.user.id}/${crypto.randomUUID()}.${blob.type.split('/')[1]?.split(';')[0] || 'bin'}`;
         toast('Subiendo estado…');
         const { error } = await sb.storage.from('stories').upload(path, blob, { contentType: blob.type }); if (error) throw error;
-        media.path = path; body = cap.value.trim() || null;
+        media.path = path; body = cap.value.trim() ? (await autofix(cap.value.trim())).text : null;
       }
       const { error } = await sb.from('stories').insert({ user_id: S.user.id, kind, body, style: kind === 'text' ? { bg: BG[bg] } : null, media }); if (error) throw error;
       s.close(); toast('Estado publicado'); if (S.tab === 'updates' || S.tab === 'moments') renderSide();
@@ -132,7 +133,7 @@ export async function viewStories(uid) {
       const sendReply = async () => {
         const t = rep.value.trim(); if (!t) return;
         const cid = await rpc('open_direct', { other: uid }); await refreshChat(cid);
-        await sendMessage(cid, { kind: 'text', body: t, meta: { story: { id: st.id, text: st.body?.slice(0, 80) || (st.kind === 'image' ? '📷 Foto' : '🎬 Video'), thumb: st.media?.thumb || null } } });
+        await sendMessage(cid, { kind: 'text', body: t, fix: true, meta: { story: { id: st.id, text: st.body?.slice(0, 80) || (st.kind === 'image' ? '📷 Foto' : '🎬 Video'), thumb: st.media?.thumb || null } } });
         toast('Respuesta enviada'); close();
       };
       rep.addEventListener('keydown', e => e.key === 'Enter' && sendReply());

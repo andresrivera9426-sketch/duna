@@ -18,7 +18,7 @@ export function openSettings(section) {
   let s;
   const row = (ic, label, sub, fn) => h('button', { class: 'info-row', onclick: () => { fn(); } }, icon(ic, 20), h('span', { class: 'grow' }, label, sub ? h('small', null, sub) : null));
   s = sheet('Ajustes', h('div', { class: 'info' },
-    h('button', { class: 'me-card', onclick: () => profileSheet() }, avatar(S.me, 64), h('div', { class: 'grow' }, h('b', null, S.me.display_name), h('small', null, S.me.about), h('small', { class: 'muted' }, '@' + S.me.username))),
+    h('button', { class: 'me-card' + (bannerOf() ? ' has-banner' : ''), style: bannerOf() ? { backgroundImage: `linear-gradient(90deg,rgba(0,0,0,.55),rgba(0,0,0,.15)),url("${bannerOf()}")` } : null, onclick: () => profileSheet() }, avatar(S.me, 64), h('div', { class: 'grow' }, h('b', null, S.me.display_name), h('small', null, S.me.about), h('small', { class: 'muted' }, '@' + S.me.username))),
     h('div', { class: 'info-sec' },
       row('key', 'Cuenta', 'Contraseña, código de recuperación, eliminar cuenta', accountSheet),
       row('lock', 'Privacidad', 'Últ. vez, foto, confirmaciones, bloqueados', privacySheet),
@@ -46,25 +46,34 @@ function versionLine() {
   }).catch(() => {});
   return p;
 }
+const bannerOf = () => { try { return localStorage.getItem('duna-banner:' + S.user.id) || null; } catch { return null; } };
 function profileSheet() {
   let s;
   const name = h('input', { value: S.me.display_name, maxlength: 40 });
   const about = h('input', { value: S.me.about, maxlength: 140 });
   const phone = h('input', { value: S.me.phone || '', placeholder: '+57 300 000 0000 (opcional, para que te encuentren)', maxlength: 18, inputmode: 'tel' });
   const av = avatar(S.me, 120);
+  const saveAvatar = async blob => {
+    const path = `${S.user.id}/${Date.now()}.webp`;
+    const { error } = await sb.storage.from('avatars').upload(path, blob, { contentType: blob.type }); if (error) throw error;
+    const old = S.me.avatar_path;
+    await sb.from('profiles').update({ avatar_path: path }).eq('id', S.user.id); S.me.avatar_path = path;
+    if (old) sb.storage.from('avatars').remove([old]);
+    toast('Foto actualizada'); s.close(); profileSheet();
+  };
   const photo = h('input', { type: 'file', accept: 'image/*', style: { display: 'none' }, onchange: async () => {
-    try {
-      const { blob } = await compressImage(photo.files[0], 480, 0.8);
-      const path = `${S.user.id}/${Date.now()}.webp`;
-      const { error } = await sb.storage.from('avatars').upload(path, blob, { contentType: blob.type }); if (error) throw error;
-      const old = S.me.avatar_path;
-      await sb.from('profiles').update({ avatar_path: path }).eq('id', S.user.id); S.me.avatar_path = path;
-      if (old) sb.storage.from('avatars').remove([old]);
-      toast('Foto actualizada'); s.close(); profileSheet();
-    } catch (e) { toast('No se pudo subir: ' + e.message); }
+    try { const { blob } = await compressImage(photo.files[0], 480, 0.8); await saveAvatar(blob); } catch (e) { toast('No se pudo subir: ' + e.message); }
   } });
+  const G = () => import('../personal/gallery.js');
+  const banner = h('div', { class: 'banner-edit' + (bannerOf() ? ' has' : ''), id: 'banner-edit', style: bannerOf() ? { backgroundImage: `url("${bannerOf()}")` } : null },
+    h('span', { class: 'fine' }, bannerOf() ? 'Tu banner' : 'Banner de tu perfil (se guarda en este teléfono)'),
+    h('div', { class: 'row-btns' },
+      h('button', { class: 'btn ghost sm', id: 'banner-sug', onclick: async () => { const g = await G(); g.suggestionsSheet('banner', { title: 'Sugerencias de banner', onPick: async blob => { const url = await g.blobToDataUrl(blob); if (!g.bannerSet(url)) { toast('No hay espacio para este banner'); return false; } toast('Banner actualizado'); s.close(); profileSheet(); return true; } }); } }, '✨ Sugerencias'),
+      bannerOf() ? h('button', { class: 'btn ghost sm', onclick: async () => { (await G()).bannerSet(null); s.close(); profileSheet(); } }, 'Quitar') : null));
   s = sheet('Perfil', h('div', { class: 'form center' },
+    banner,
     h('button', { class: 'av-edit', onclick: () => photo.click(), title: 'Cambiar foto' }, av, h('span', null, icon('camera', 18))), photo,
+    h('button', { class: 'btn ghost sm', id: 'avatar-sug', onclick: async () => (await G()).suggestionsSheet('avatar', { title: 'Sugerencias de foto de perfil', onPick: async blob => { try { await saveAvatar(blob); return true; } catch (e) { toast('No se pudo subir: ' + e.message); return false; } } }) }, '✨ Ver sugerencias de foto'),
     S.me.avatar_path ? h('button', { class: 'btn link', onclick: async () => { await sb.storage.from('avatars').remove([S.me.avatar_path]); await sb.from('profiles').update({ avatar_path: null }).eq('id', S.user.id); S.me.avatar_path = null; s.close(); profileSheet(); } }, 'Quitar foto') : null,
     h('label', null, 'Nombre', name), h('label', null, 'Info.', about), h('label', null, 'Teléfono', phone),
     h('p', { class: 'muted' }, 'Usuario: @' + S.me.username, ' · ', h('button', { class: 'btn link', onclick: () => copyText(APP_URL + '#/u/' + S.me.username) }, 'Copiar mi enlace')),

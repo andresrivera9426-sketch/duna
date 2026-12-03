@@ -20,6 +20,8 @@ export async function iaSettings() {
     sw('vozNeural', 'Voz natural de IA DUNA (usa tu cupo de IA; sin cupo o sin conexión usa la voz del teléfono)', 'ia-neural'),
     h('p', { class: 'fine' }, 'Siempre suena una sola voz: una lectura nueva, grabar una nota de voz, abrir un video o salir del chat detiene la anterior.'),
     h('h4', null, '⌨️ Al escribir'),
+    h('label', { class: 'switch' }, h('input', { type: 'checkbox', id: 'ia-autofix', checked: get('autofix') !== false, onchange: async e => { set('autofix', e.target.checked); if (e.target.checked && !S.prefs.iaOk2) { const { iaConsent } = await import('../ia/ia.js'); await iaConsent(); } } }), h('span', null, 'Autocorrección con IA DUNA: corrige ortografía, tildes y puntuación de lo que envías, automáticamente')),
+    h('p', { class: 'fine' }, 'Conserva tu forma de hablar, emojis, @menciones y enlaces. Si IA DUNA no alcanza a responder, se envía tu texto tal cual. Los mensajes corregidos llevan «✨ corregido»: tócalo para ver tu original o restaurarlo. En chats cifrados de extremo a extremo la IA solo corrige si ya aceptaste el uso de IA DUNA (el texto sale del cifrado solo para esa corrección); si no, solo se corrigen tildes comunes en tu teléfono.'),
     sw('predict', 'Texto predictivo (aprende cómo escribes, en este teléfono)', 'ia-predict'),
     sw('replies', 'Respuestas sugeridas', 'ia-replies'),
     sw('reminders', 'Detectar recordatorios en los chats ("mañana a las 3")', 'ia-reminders'),

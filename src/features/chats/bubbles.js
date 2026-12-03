@@ -1,6 +1,7 @@
-import { sb } from '../../services/sb.js';
+import { sb, rpc } from '../../services/sb.js';
+import { getOrig, delOrig } from '../../shared/autofix.js';
 import { h, icon, richText, onlyEmoji, fmtTime, fmtDur, fmtSize, toast, esc, download, hue } from '../../shared/ui.js';
-import { S, nameOf, findMsg, previewText, systemText, emit, loadProfiles } from '../../services/state.js';
+import { S, nameOf, findMsg, previewText, systemText, emit, loadProfiles, isE2E, encryptFor } from '../../services/state.js';
 import { mediaUrl, mediaBlob } from '../../services/media.js';
 import { stickerUrl } from '../../shared/stickers.js';
 import { gifUrl } from '../../shared/gifs.js';
@@ -212,11 +213,18 @@ export function quoteBlock(q, onClick) {
 }
 const hueOf = id => hue(id);
 
+// Mensajes corregidos automáticamente: la marca «corregido» abre el original (solo lo ve quien lo escribió) y permite restaurarlo sin confirmaciones
+const fixOpen = new Set();
+async function restoreOrig(m, orig) {
+  try { const enc = isE2E(S.chats.get(m.chat_id)) ? await encryptFor(m.chat_id, orig, m.meta, m.media?.thumb) : null;
+    await rpc('edit_message', { p_id: m.id, p_body: enc ? null : orig, p_enc: enc, p_meta: null }); m.body = orig; m.edited_at = new Date().toISOString(); delOrig(m.id); fixOpen.delete(m.id); emit('rerender', m.id); toast('Se restauró tu texto original'); }
+  catch (e) { toast('No se pudo restaurar: ' + e.message); }
+}
 export function msgSig(m) {
   const r = S.reactions.get(m.id); const v = S.votes.get(m.id);
   return [m.id, m.body, m.edited_at, m.deleted_for_all, m._pending, m._failed, m._err, JSON.stringify(m.meta)?.length, m.media?.path, m.media?.thumb?.length, m.media?.w, m._up?.st, m._localPv ? 1 : 0,
     r ? [...r.values()].join('') : '', v ? v.map(x => x.user_id + x.option_idx).join() : '', m.sender_id === S.user.id ? String(m._tick) : '',
-    S.stars.has(m.id), (S.pins.get(m.chat_id) || []).includes(m.id), S.vo.has(m.id), (S.tr?.get(m.id)?.t ?? S.tr?.get(m.id)) || '', m.reply_to ? (findMsg(m.chat_id, m.reply_to)?.body || '') : '', S.profiles.get(m.sender_id)?.display_name].join('|');
+    S.stars.has(m.id), getOrig(m.id) ? (fixOpen.has(m.id) ? 2 : 1) : 0, (S.pins.get(m.chat_id) || []).includes(m.id), S.vo.has(m.id), (S.tr?.get(m.id)?.t ?? S.tr?.get(m.id)) || '', m.reply_to ? (findMsg(m.chat_id, m.reply_to)?.body || '') : '', S.profiles.get(m.sender_id)?.display_name].join('|');
 }
 
 // ===== Burbuja =====
@@ -247,11 +255,14 @@ export function bubble(m, { group, first, onAction, scrollTo }) {
   if (m.meta?.lp && !m.deleted_for_all) content.push(linkPreview(m.meta.lp));
   const emojiOnly = m.kind === 'text' && !ai && onlyEmoji(m.body);
   if (body && !m.deleted_for_all && m.kind !== 'poll') content.push(h('div', { class: 'txt' + (emojiOnly ? ' big' : ''), html: richText(body, mentionMap(m.chat_id)) }));
+  const orig = mine && !m.deleted_for_all && m.kind !== 'poll' ? getOrig(m.id) : null;
+  if (orig && fixOpen.has(m.id)) content.push(h('div', { class: 'fix-block' }, h('small', null, '✨ Corregido por IA DUNA · tu original'), h('div', { class: 'txt' }, orig),
+    h('button', { class: 'fix-undo', onclick: e => { e.stopPropagation(); restoreOrig(m, orig); } }, 'Restaurar original')));
   const trx = S.tr?.get(m.id); const tr = trx?.t ?? trx; if (tr && !m.deleted_for_all) content.push(h('div', { class: 'tr-block' }, h('small', null, trx?.k === 'stt' ? '✨ Transcripción · IA DUNA' : '✨ Traducción · IA DUNA'), tr === '…' ? h('span', { class: 'ia-dots' }, h('i'), h('i'), h('i')) : h('div', { class: 'txt', html: richText(tr) })));
   if (emojiOnly) cls += ' emoji-b';
   const meta = h('span', { class: 'meta' },
     S.stars.has(m.id) ? icon('star', 12, 'mini') : null, (S.pins.get(m.chat_id) || []).includes(m.id) ? icon('pin', 12, 'mini') : null,
-    m.expires_at ? icon('timer', 12, 'mini') : null, m.edited_at ? h('em', null, 'editado') : null, fmtTime(m.created_at), mine && !m.deleted_for_all ? ticks(m, 15) : null);
+    m.expires_at ? icon('timer', 12, 'mini') : null, m.edited_at ? h('em', null, 'editado') : null, orig ? h('button', { class: 'fix-chip', 'aria-label': 'Corregido por IA DUNA: ver original', 'aria-expanded': String(fixOpen.has(m.id)), onclick: e => { e.stopPropagation(); fixOpen.has(m.id) ? fixOpen.delete(m.id) : fixOpen.add(m.id); emit('rerender', m.id); } }, '✨ corregido') : null, fmtTime(m.created_at), mine && !m.deleted_for_all ? ticks(m, 15) : null);
   content.push(meta);
   const b = h('div', { class: 'bubble' + cls + (first ? ' first' : '') + (ai ? ' ai' : '') },
     ai ? h('b', { class: 'sender ia-label' }, '✨ IA DUNA', group || !mine ? h('small', null, ' · para ' + ((m.meta?.rq?.sender_id || m.sender_id) === S.user.id ? 'ti' : nameOf(m.meta?.rq?.sender_id || m.sender_id))) : null) :

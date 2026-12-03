@@ -35,7 +35,7 @@ export function broadcastCompose(l) {
     const text = ta.value.trim(); if (!text) return;
     go.disabled = true; let ok = 0, fail = 0;
     for (const uid of l.members) {
-      try { const cid = await rpc('open_direct', { other: uid }); if (!S.chats.has(cid)) await refreshChat(cid); await sendMessage(cid, { kind: 'text', body: text, meta: { bc: true } }); ok++; }
+      try { const cid = await rpc('open_direct', { other: uid }); if (!S.chats.has(cid)) await refreshChat(cid); await sendMessage(cid, { kind: 'text', body: text, fix: true, meta: { bc: true } }); ok++; }
       catch { fail++; }
       st.textContent = `Enviando… ${ok + fail}/${l.members.length}`;
     }
@@ -54,9 +54,10 @@ export function scheduleSheet(c, text, reply) {
   const ta = h('textarea', { rows: 3, maxlength: 4000, id: 'sch-text' }, text || '');
   let s; const go = h('button', { class: 'btn primary', id: 'sch-go', onclick: async () => {
     const at = new Date(when.value); if (isNaN(at) || at < new Date(Date.now() + 30e3)) return toast('Elige una fecha y hora futura');
-    const body = ta.value.trim(); if (!body) return toast('Escribe el mensaje');
+    let body = ta.value.trim(); if (!body) return toast('Escribe el mensaje');
     go.disabled = true;
     try {
+      body = (await (await import('../../shared/autofix.js')).autofix(body, { e2e: isE2E(c) })).text;
       const row = { chat_id: c.id, send_at: at.toISOString(), kind: 'text', body, meta: null };
       if (isE2E(c)) { const enc = await encryptFor(c.id, body, null); if (!enc) throw new Error('Desbloquea el cifrado primero'); row.enc = enc; row.body = null; }
       const { error } = await sb.from('scheduled_messages').insert(row); if (error) throw error;

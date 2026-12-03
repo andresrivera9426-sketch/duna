@@ -144,6 +144,7 @@ export function wallpaperSheet(c) {
   s = sheet('Fondo de pantalla', h('div', { class: 'wp-sheet' }, h('div', { class: 'wp-grid' },
     h('button', { class: 'wp-swatch wp-photo', id: 'wp-photo', onclick: async () => { const m = await import('../personal/personal.js'); if (await m.photoWallpaper(c)) s.close(); } }, icon('image', 26), h('span', null, 'Mi foto')),
     Object.entries(WALLPAPERS).map(([k, l]) => h('button', { class: 'wp-swatch wp-' + k, onclick: () => pick(k) }, h('span', null, l)))),
+    h('button', { class: 'btn ghost', id: 'wp-suggest', onclick: async () => { const g = await import('../personal/gallery.js'); g.suggestionsSheet('wallpaper', { title: 'Sugerencias de fondo', onPick: async blob => { const m = await import('../personal/personal.js'); if (await m.photoWallpaper(c, blob)) { s.close(); return true; } return false; } }); } }, '✨ Sugerencias de fondos'),
     h('div', { id: 'wp-dim-slot' }),
     c ? h('button', { class: 'btn ghost', onclick: async () => { await setPref(c.id, { wallpaper: null }); s.close(); openChat(c.id); } }, 'Usar el predeterminado') : null,
     h('p', { class: 'fine' }, 'La foto de fondo se guarda solo en este teléfono.')));
