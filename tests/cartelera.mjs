@@ -49,7 +49,53 @@ await p.waitForSelector('.cin-tabs .chip', { timeout: 30000 }); await sleep(1500
 const tabs = await p.$$eval('.cin-tabs .chip', b => b.map(x => x.textContent));
 console.log('Pestañas:', tabs.join(' | '));
 const clickAndPopup = async (sel) => { const n = popups.length; await p.click(sel); for (let i = 0; i < 20 && popups.length === n; i++) await sleep(200); return popups[n] || ''; };
-if (!MOCK) {
+if (!MOCK && tabs[0] === 'En cines') {
+  // Servidor real con clave TMDB: datos reales, capturas real-*
+  const R = OUT + '/real-';
+  ok(tabs.join() === 'En cines,Próximos estrenos,En plataformas,Tendencias,Clásicos gratis', 'Con la clave: 5 pestañas con datos reales');
+  await p.waitForSelector('.cin-card'); await sleep(3000);
+  const n1 = await p.$$eval('.cin-card', c => c.length), im = await p.$$eval('.cin-card img', c => c.filter(i => i.complete && i.naturalWidth > 0).length);
+  ok(n1 >= 15, `En cines (Colombia): ${n1} títulos, ${im} pósters ya cargados en pantalla`);
+  ok(await p.$eval('.cin-attr img', i => i.complete && i.naturalWidth > 0), 'Logo oficial de TMDB en la atribución');
+  await p.screenshot({ path: R + 'en-cines.png' });
+  const gens = await p.$$eval('.cin-gens .chip', c => c.length); ok(gens >= 10, `Filtros de género: ${gens - 1}`);
+  await p.click('.cin-card'); await p.waitForSelector('#cin-syn', { timeout: 20000 }); await sleep(2500);
+  const d1 = await p.evaluate(() => ({ t: [...document.querySelectorAll('.cin-ht h2')].pop()?.textContent, syn: [...document.querySelectorAll('#cin-syn')].pop()?.textContent, tr: !!document.querySelector('#cin-trailer'), cines: [...document.querySelectorAll('#cin-donde .lt')].length }));
+  console.log('   ficha:', d1.t, '·', (d1.syn || '').slice(0, 70));
+  ok(d1.syn && !/Todavía no hay/.test(d1.syn) && d1.tr && d1.cines === 4, 'Ficha real: sinopsis en español, tráiler y botones de cines');
+  await p.screenshot({ path: R + 'ficha.png' });
+  await p.evaluate(() => { const r = [...document.querySelectorAll('.cin-det')].pop(); r.parentElement.scrollTop = 99999; }); await sleep(400);
+  await p.screenshot({ path: R + 'ficha-donde.png' });
+  await p.click('#cin-trailer'); await p.waitForFunction(() => [...document.querySelectorAll('.reader iframe')].some(f => /youtube-nocookie\.com\/embed\//.test(f.src)), { timeout: 15000 }).catch(() => {});
+  await sleep(5000);
+  const yt = await p.evaluate(() => ({ src: [...document.querySelectorAll('.reader iframe')].map(f => f.src).find(s => /youtube/.test(s)) || '', ads: [...document.querySelectorAll('.reader .soc-ads')].pop()?.innerText || '' }));
+  ok(/youtube-nocookie\.com\/embed\/[\w-]{11}/.test(yt.src) && /Puede incluir anuncios de la plataforma/.test(yt.ads), 'Tráiler oficial real dentro de DUNA con la etiqueta de anuncios');
+  await p.screenshot({ path: R + 'trailer.png' });
+  await p.evaluate(() => document.querySelectorAll('.reader').forEach(r => r.querySelector('.rd-head .icon-btn')?.click())); await sleep(800);
+  await p.evaluate(() => document.querySelectorAll('.reader').forEach(r => r.querySelector('.rd-head .icon-btn')?.click())); await sleep(800);
+  await p.click('.cin-tabs .chip[data-tab="proximos"]'); await p.waitForSelector('.cin-card', { timeout: 30000 }); await sleep(2500);
+  const n2 = await p.$$eval('.cin-card', c => c.length); ok(n2 >= 5, `Próximos estrenos: ${n2}`);
+  await p.screenshot({ path: R + 'proximos.png' });
+  await p.click('.cin-tabs .chip[data-tab="plataformas"]'); await p.waitForSelector('#cin-prov', { timeout: 30000 }); await sleep(2500);
+  const n3 = await p.$$eval('.cin-card', c => c.length);
+  await p.select('#cin-prov', '8'); await sleep(3500);
+  const n3b = await p.$$eval('.cin-card', c => c.length);
+  ok(n3 >= 18 && n3b >= 10, `En plataformas: ${n3} películas en la primera tanda (carga más al bajar); solo Netflix: ${n3b}`);
+  await p.screenshot({ path: R + 'plataformas-netflix.png' });
+  await p.select('#cin-medio', 'serie'); await sleep(3500);
+  const n3c = await p.$$eval('.cin-card', c => c.length); ok(n3c >= 10, `Series en Netflix: ${n3c}`);
+  await p.click('.cin-card'); await p.waitForSelector('#cin-donde', { timeout: 20000 }); await sleep(2000);
+  const provs = await p.evaluate(() => [...[...document.querySelectorAll('#cin-donde')].pop().querySelectorAll('.cin-prov')].map(x => x.textContent));
+  const txt = await p.evaluate(() => [...document.querySelectorAll('.cin-det')].pop().innerText);
+  ok(!/(^|\n)null(\n|$)/.test(txt) && !/War & Politics|Sci-Fi & Fantasy|Action & Adventure/.test(txt + await p.$$eval('.cin-card small', c => c.map(x => x.textContent).join(' '))), 'Ficha de serie sin «null» y con géneros en español');
+  ok(provs.includes('Netflix'), 'Serie de Netflix: «Dónde verla» muestra Netflix · ' + provs.join(', '));
+  await p.evaluate(() => { const r = [...document.querySelectorAll('.cin-det')].pop(); r.parentElement.scrollTop = 99999; }); await sleep(500);
+  await p.screenshot({ path: R + 'serie-donde.png' });
+  await p.evaluate(() => document.querySelectorAll('.reader').forEach(r => r.querySelector('.rd-head .icon-btn')?.click())); await sleep(800);
+  await p.click('.cin-tabs .chip[data-tab="tendencias"]'); await p.waitForSelector('.cin-card', { timeout: 30000 }); await sleep(2500);
+  ok((await p.$$eval('.cin-card', c => c.length)) >= 10, 'Tendencias de la semana');
+  await p.screenshot({ path: R + 'tendencias.png' });
+} else if (!MOCK) {
   ok(tabs.join() === 'Cines y plataformas,Clásicos gratis', 'Sin clave TMDB: «Cines y plataformas» y «Clásicos gratis» (la cartelera aparece sola cuando el servidor tenga la clave)');
   const cines = await p.$$eval('#cin-cines .lt', b => b.map(x => x.querySelector('b').textContent));
   ok(cines.join() === 'Cine Colombia,Cinemark,Cineprox (antes Procinal),Royal Films', 'Cadenas: ' + cines.join(', '));

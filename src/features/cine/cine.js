@@ -85,7 +85,7 @@ function cinesBlock() {
 function plataformasBlock() {
   return h('section', { class: 'cin-sec', id: 'cin-plat' }, h('h4', { class: 'sec-t' }, 'Plataformas en Colombia'), h('div', { class: 'lt-grid' }, PLATAFORMAS.map(x => linkTile(x, 'lt'))));
 }
-const ATTR = h => h('p', { class: 'fine center cin-attr' }, h('span', { class: 'tmdb-b' }, 'TMDB'), ' Este producto usa la API de TMDB pero no está respaldado ni certificado por TMDB. Datos de dónde ver: ', h('a', { href: 'https://www.justwatch.com/co', target: '_blank', rel: 'noopener' }, 'JustWatch'), '.');
+const ATTR = h => h('p', { class: 'fine center cin-attr' }, h('a', { href: 'https://www.themoviedb.org/', target: '_blank', rel: 'noopener', class: 'tmdb-l' }, h('img', { src: 'icons/tmdb.svg', alt: 'TMDB', width: 110, height: 14 })), h('br'), 'Este producto usa la API de TMDB pero no está respaldado ni certificado por TMDB. Datos de dónde ver: ', h('a', { href: 'https://www.justwatch.com/co', target: '_blank', rel: 'noopener' }, 'JustWatch'), '.');
 async function call(body) {
   const { data, error } = await sb.functions.invoke('descubrir', { body });
   if (error) { let m = 'No se pudo cargar ahora. Revisa tu conexión.'; try { m = (await error.context.json()).error || m; } catch {} throw new Error(m); }
@@ -118,7 +118,7 @@ registerViewer('peli', (ctx, it) => {
       for (const [tipo, l] of Object.entries(groups)) donde.append(h('p', { class: 'fine' }, tipo), h('div', { class: 'cin-provs' }, l.map(p => h('button', { class: 'cin-prov', type: 'button', dataset: { prov: p.id }, onclick: () => ext(p.url || d.jw || d.tmdb) }, p.logo ? h('img', { src: p.logo, alt: '' }) : null, h('span', null, p.n)))));
     } else if (!enCines) donde.append(h('p', { class: 'muted' }, 'Por ahora no aparece en plataformas de Colombia.'));
     if (d.jw) donde.append(h('button', { class: 'btn ghost sm', onclick: () => ext(d.jw) }, 'Más opciones y precios (JustWatch)'));
-    box.append(
+    box.append(...[
       h('div', { class: 'cin-hero', style: d.b ? { backgroundImage: `url(${d.b})` } : {} }, d.p ? h('img', { class: 'cin-hp', src: d.p, alt: 'Póster de ' + d.t }) : null,
         h('div', { class: 'cin-ht' }, h('h2', null, d.t), d.to && d.to !== d.t ? h('small', null, d.to) : null, h('div', { class: 'cin-chips' }, d.r != null ? stars(d.r) : null, d.v ? h('small', null, d.v.toLocaleString('es-CO') + ' votos') : null))),
       h('p', { class: 'cin-meta' }, meta.join(' · ')), d.g?.length ? h('div', { class: 'cin-gen' }, d.g.map(g => h('span', null, g))) : null,
@@ -128,7 +128,7 @@ registerViewer('peli', (ctx, it) => {
       donde,
       d.dir?.length ? h('p', { class: 'fine' }, h('b', null, d.m === 'tv' ? 'Creación: ' : 'Dirección: '), d.dir.join(', ')) : null,
       d.cast?.length ? h('p', { class: 'fine' }, h('b', null, 'Reparto: '), d.cast.join(', ')) : null,
-      ATTR(h));
+      ATTR(h)].filter(Boolean)); // append nativo escribiría «null»
   }).catch(e => { box.innerHTML = ''; box.append(h('p', { class: 'muted center' }, e.message)); });
 });
 

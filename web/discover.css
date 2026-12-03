@@ -275,3 +275,5 @@ button.pay-card{width:calc(100% - 2rem);text-align:left;border:0;cursor:pointer}
 .cin-donde{margin-top:.6rem}.cin-provs{display:flex;flex-wrap:wrap;gap:.45rem}
 .cin-prov{display:flex;align-items:center;gap:.45rem;padding:.35rem .7rem .35rem .35rem;border-radius:14px;background:var(--panel);border:1px solid var(--line);font-weight:650;font-size:.85rem}
 .cin-prov img{width:30px;height:30px;border-radius:8px}
+.tmdb-l{display:inline-block;margin-bottom:.3rem}.tmdb-l img{height:14px;width:auto;vertical-align:middle}
+.cin-attr{display:block;text-align:center;line-height:1.45}.cin-attr a{display:inline}

@@ -26,10 +26,12 @@ async function cached<T>(d: Deps, key: string, ttl: number, fn: () => Promise<T>
 const H6 = 6 * 3600e3, H24 = 24 * 3600e3;
 const today = (d: Deps) => new Date((d.now || Date.now)() - 5 * 3600e3).toISOString().slice(0, 10); // fecha de Colombia
 const shift = (iso: string, days: number) => new Date(Date.parse(iso) + days * 864e5).toISOString().slice(0, 10);
+// TMDB deja algunos géneros de TV sin traducir al español
+const ES_GEN: Record<string, string> = { 'Action & Adventure': 'Acción y aventura', 'Sci-Fi & Fantasy': 'Ciencia ficción y fantasía', 'War & Politics': 'Bélica y política', Kids: 'Infantil', News: 'Noticias', Soap: 'Telenovela', Talk: 'Entrevistas', Reality: 'Reality' };
 export async function genres(d: Deps) {
-  return cached(d, 'gen', 7 * H24, async () => {
+  return cached(d, 'gen2', 7 * H24, async () => {
     const [a, b] = await Promise.all([tm(d, '/genre/movie/list', { language: 'es' }), tm(d, '/genre/tv/list', { language: 'es' })]);
-    const m: Record<string, string> = {}; for (const g of [...(a.genres || []), ...(b.genres || [])]) m[g.id] = g.name;
+    const m: Record<string, string> = {}; for (const g of [...(a.genres || []), ...(b.genres || [])]) m[g.id] = g.name = ES_GEN[g.name] || g.name;
     return { map: m, movie: (a.genres || []).map((g: any) => ({ id: g.id, n: g.name })), tv: (b.genres || []).map((g: any) => ({ id: g.id, n: g.name })) };
   });
 }
@@ -51,17 +53,23 @@ export const PROV: Record<number, { n: string; url: string }> = {
   11: { n: 'MUBI', url: 'https://mubi.com/es/co' }, 283: { n: 'Crunchyroll', url: 'https://www.crunchyroll.com/es' }, 167: { n: 'Claro video', url: 'https://www.clarovideo.com/colombia/homeuser' },
   457: { n: 'ViX', url: 'https://vix.com/' }, 300: { n: 'Pluto TV', url: 'https://pluto.tv/latam' }, 3: { n: 'Google Play Películas', url: 'https://play.google.com/store/movies' }, 192: { n: 'YouTube', url: 'https://www.youtube.com/feed/storefront' },
 };
+// Canales dentro de otras tiendas ("HBO Max Amazon Channel", "MGM+ Apple TV Channel") y tiendas sin id fijo: se abre la tienda que los vende
+export const provUrl = (n: string) => /amazon/i.test(n) ? 'https://www.primevideo.com/' : /apple/i.test(n) ? 'https://tv.apple.com/co' : /movistar/i.test(n) ? 'https://www.movistar.co/'
+  : /google play/i.test(n) ? 'https://play.google.com/store/movies' : /claro/i.test(n) ? 'https://www.clarovideo.com/colombia/homeuser' : /netflix/i.test(n) ? 'https://www.netflix.com/co/' : null;
 export async function lista(d: Deps, b: any) {
   const kind = String(b?.lista || 'cines'), gen = +b?.genero || 0, prov = +b?.proveedor || 0, media = b?.medio === 'serie' ? 'tv' : 'movie';
   const orden = ['popular', 'nota', 'nuevas'].includes(b?.orden) ? b.orden : 'popular';
   const G = await genres(d); const gm = G.map;
   let items: any[] = [], key = '';
   if (kind === 'cines' || kind === 'proximos') {
-    key = 'l:' + kind;
+    key = 'l:' + kind + (kind === 'proximos' ? ':v2' : '');
     const raw = await cached(d, key, H6, async () => {
-      const path = kind === 'cines' ? '/movie/now_playing' : '/movie/upcoming';
-      const ps = await pages(3, p => tm(d, path, { region: 'CO', language: 'es-CO', page: p }));
-      return { results: ps.flatMap((x: any) => x.results || []) };
+      if (kind === 'cines') { const ps = await pages(3, p => tm(d, '/movie/now_playing', { region: 'CO', language: 'es-CO', page: p })); return { results: ps.flatMap((x: any) => x.results || []) }; }
+      // Próximos: /movie/upcoming trae pocos para CO; se suma discover con fecha de estreno en cines de Colombia (tipos 2 y 3) en los próximos 5 meses
+      const t = today(d);
+      const [up, ...disc] = await Promise.all([tm(d, '/movie/upcoming', { region: 'CO', language: 'es-CO', page: 1 }),
+        ...[1, 2, 3].map(p => tm(d, '/discover/movie', { region: 'CO', language: 'es-CO', with_release_type: '2|3', 'release_date.gte': shift(t, 1), 'release_date.lte': shift(t, 150), sort_by: 'popularity.desc', include_adult: 'false', page: p }).catch(() => ({ results: [] })))]);
+      return { results: [...(up.results || []), ...disc.flatMap((x: any) => x.results || [])] };
     });
     items = uniq(raw.results.map((x: any) => card(x, gm, 'movie')));
     const t = today(d);
@@ -95,12 +103,12 @@ const LANG_RANK = (v: any) => (v.iso_639_1 === 'es' ? (['MX', 'CO', 'AR', 'CL', 
 export function pickTrailer(videos: any[]) {
   const yt = (videos || []).filter(v => v.site === 'YouTube' && /^[\w-]{11}$/.test(v.key || '') && ['Trailer', 'Teaser'].includes(v.type));
   yt.sort((a, b) => (a.type === 'Trailer' ? 0 : 1) - (b.type === 'Trailer' ? 0 : 1) || (a.official === false ? 1 : 0) - (b.official === false ? 1 : 0) || LANG_RANK(a) - LANG_RANK(b) || String(b.published_at || '').localeCompare(String(a.published_at || '')));
-  return yt.map(v => ({ key: v.key, name: v.name, lang: v.iso_639_1 === 'es' ? 'Español' : v.iso_639_1 === 'en' ? 'Inglés (subtítulos en YouTube)' : v.iso_639_1 }));
+  return yt.map(v => ({ key: v.key, name: v.name, lang: v.iso_639_1 === 'es' ? 'Español' : v.iso_639_1 === 'en' ? 'Inglés' : v.iso_639_1 }));
 }
 export async function ficha(d: Deps, b: any, okEmbed?: (key: string) => Promise<boolean>) {
   const id = +b?.id, m = b?.m === 'tv' ? 'tv' : 'movie';
   if (!(id > 0)) throw new Error('id');
-  const x = await cached(d, `f:${m}:${id}`, H24, async () => {
+  const x = await cached(d, `f3:${m}:${id}`, H24, async () => {
     const r = await tm(d, `/${m}/${id}`, { language: 'es-CO', append_to_response: `videos,watch/providers,${m === 'movie' ? 'release_dates' : 'content_ratings'},credits`, include_video_language: 'es,en,null' });
     let s = String(r.overview || ''), sLang = 'es';
     if (!s) { for (const l of ['es-MX', 'es-ES']) { const t = await tm(d, `/${m}/${id}`, { language: l }).catch(() => null); if (t?.overview) { s = t.overview; break; } } }
@@ -109,11 +117,11 @@ export async function ficha(d: Deps, b: any, okEmbed?: (key: string) => Promise<
     const cert = m === 'movie' ? ((r.release_dates?.results || []).find((z: any) => z.iso_3166_1 === 'CO')?.release_dates || []).map((z: any) => z.certification).find(Boolean) || ''
       : ((r.content_ratings?.results || []).find((z: any) => z.iso_3166_1 === 'CO')?.rating || '');
     const coRel = m === 'movie' ? ((r.release_dates?.results || []).find((z: any) => z.iso_3166_1 === 'CO')?.release_dates || []).filter((z: any) => z.type === 3 || z.type === 2).map((z: any) => String(z.release_date).slice(0, 10)).sort()[0] || null : null;
-    const prov = (k: string, tipo: string) => (pv?.[k] || []).map((p: any) => ({ id: p.provider_id, n: PROV[p.provider_id]?.n || p.provider_name, logo: IMG(p.logo_path, 'w92'), url: PROV[p.provider_id]?.url || null, tipo }));
+    const prov = (k: string, tipo: string) => (pv?.[k] || []).map((p: any) => ({ id: p.provider_id, n: PROV[p.provider_id]?.n || p.provider_name, logo: IMG(p.logo_path, 'w92'), url: PROV[p.provider_id]?.url || provUrl(p.provider_name), tipo }));
     return {
       id, m, t: r.title || r.name, to: r.original_title || r.original_name, f: r.release_date || r.first_air_date || '', fCO: coRel,
       p: IMG(r.poster_path, 'w500'), b: IMG(r.backdrop_path, 'w1280'), r: r.vote_count ? Math.round(r.vote_average * 10) / 10 : null, v: r.vote_count || 0,
-      g: (r.genres || []).map((g: any) => g.name), rt: r.runtime || (r.episode_run_time || [])[0] || null, temporadas: r.number_of_seasons || null,
+      g: (r.genres || []).map((g: any) => ES_GEN[g.name] || g.name), rt: r.runtime || (r.episode_run_time || [])[0] || null, temporadas: r.number_of_seasons || null,
       s, sLang, cert, tag: r.tagline || '',
       dir: m === 'movie' ? (r.credits?.crew || []).filter((c: any) => c.job === 'Director').map((c: any) => c.name).slice(0, 2) : (r.created_by || []).map((c: any) => c.name).slice(0, 2),
       cast: (r.credits?.cast || []).slice(0, 6).map((c: any) => c.name),

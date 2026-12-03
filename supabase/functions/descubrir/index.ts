@@ -196,7 +196,18 @@ async function cineItem(id: string) {
 }
 
 // ===== Cartelera (TMDB) =====
-const tmDeps = (): TM.Deps => ({ token: Deno.env.get('TMDB_READ_TOKEN') || undefined, apiKey: Deno.env.get('TMDB_API_KEY') || undefined, fetch,
+// Clave: secreto de Edge Functions (TMDB_READ_TOKEN / TMDB_API_KEY) o, si no está, Supabase Vault (public.server_secret, solo service_role)
+let tmKey: { at: number; token?: string; apiKey?: string } | null = null;
+async function tmKeys() {
+  if (tmKey && Date.now() - tmKey.at < 10 * 60e3) return tmKey;
+  let token = Deno.env.get('TMDB_READ_TOKEN') || undefined, apiKey = Deno.env.get('TMDB_API_KEY') || undefined;
+  if (!token && !apiKey) {
+    const [a, k] = await Promise.all([sb.rpc('server_secret', { p_name: 'tmdb_read_token' }), sb.rpc('server_secret', { p_name: 'tmdb_api_key' })]);
+    token = (a.data as string) || undefined; apiKey = (k.data as string) || undefined;
+  }
+  return (tmKey = { at: Date.now(), token, apiKey });
+}
+const tmDeps = async (): Promise<TM.Deps> => ({ ...(await tmKeys()), fetch,
   cacheGet: async k => { const { data } = await sb.from('cartelera_cache').select('data,at').eq('key', k).maybeSingle(); return data ? { at: Date.parse(data.at), data: data.data } : null; },
   cacheSet: async (k, data) => { await sb.from('cartelera_cache').upsert({ key: k, data, at: new Date().toISOString() }); } });
 const ytEmbeddable = async (key: string) => (await fetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent('https://www.youtube.com/watch?v=' + key)}`, { signal: AbortSignal.timeout(6000) })).ok;
@@ -216,7 +227,7 @@ Deno.serve(async (req) => {
   if (type === 'tv') return json({ items: await tv(), ads: 'Puede incluir anuncios de la plataforma' });
   if (type === 'cine') return json({ items: await cineList() });
   if (type === 'cartelera' || type === 'cartelera-ficha') {
-    const d = tmDeps(); if (!TM.hasKey(d)) return json({ items: [], sinClave: true, attr: TM_ATTR });
+    const d = await tmDeps(); if (!TM.hasKey(d)) return json({ items: [], sinClave: true, attr: TM_ATTR });
     try { return json(type === 'cartelera' ? { ...(await TM.lista(d, b)), attr: TM_ATTR } : { ...(await TM.ficha(d, b, ytEmbeddable)), attr: TM_ATTR }); }
     catch (e) { console.error('cartelera', String((e as Error).message).slice(0, 120)); return json({ error: 'La cartelera no respondió. Intenta de nuevo en un momento.' }, 502); }
   }
