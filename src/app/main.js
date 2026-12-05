@@ -142,6 +142,8 @@ function renderChatsSide(side) {
 }
 // IA DUNA "Tu día": aprende la rutina en el teléfono y muestra la tarjeta de la mañana (se carga en segundo plano)
 function routine() { const go = () => import('../features/ia/routine.js').then(R => { R.track(); return R.mountToday(); }).catch(() => {}); (window.requestIdleCallback || setTimeout)(go, { timeout: 1500 }); }
+// Saludo holograma de IA DUNA: al abrir DUNA y al volver tras ≥5 min fuera (ver features/ia/holograma.js)
+function holoGreet(wait = 600, kind = 'cold') { const hiddenMs = window.__holoHiddenAt ? Date.now() - window.__holoHiddenAt : 0; setTimeout(() => import('../features/ia/holograma.js').then(m => m.maybeGreet({ kind, hiddenMs })).catch(() => {}), wait); }
 function warmChat(e) {
   const id = e.target.closest?.('.chat-row')?.dataset.chat; if (!id || id === IA_ID) return;
   chatMod().catch(() => {});
@@ -442,9 +444,10 @@ async function start() {
   on('typing', () => S.tab === 'chats' && renderList());
   markDeliveredAll();
   iaInitPreview().catch(() => {});
+  holoGreet(1600);
   heartbeat(); setInterval(heartbeat, 30000);
   setInterval(() => { if (document.visibilityState === 'visible') refreshPresence(); }, 25000);
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { routine(); heartbeat(); resync('visible'); import('../features/calls/calls.js').then(m => m.checkRinging()).catch(() => {}); } });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') window.__holoHiddenAt = Date.now(); if (document.visibilityState === 'visible') { routine(); holoGreet(600, 'resume'); window.__holoHiddenAt = 0; heartbeat(); resync('visible'); import('../features/calls/calls.js').then(m => m.checkRinging()).catch(() => {}); } });
   window.addEventListener('online', () => resync('online'));
   window.addEventListener('focus', () => { if (Date.now() - lastSync > 15000) resync('focus'); });
   window.addEventListener('pageshow', e => { if (e.persisted) resync('pageshow'); });
