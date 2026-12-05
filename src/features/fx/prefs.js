@@ -6,10 +6,10 @@ export const EFFECTS = [
   { id: 'fireworks', icon: '🎆', label: 'Fuegos artificiales', dur: 3.8, vib: [10, 60, 30, 80, 50] },
   { id: 'hearts', icon: '❤️', label: 'Lluvia de corazones', dur: 3.4, vib: [25, 70, 25] },
   { id: 'fire', icon: '🔥', label: 'Fuego', dur: 3, vib: [15, 20, 15, 20, 15, 20, 40] },
-  { id: 'lightning', icon: '⚡', label: 'Rayo', dur: 1.1, vib: [60, 40, 120] },
+  { id: 'lightning', icon: '⚡', label: 'Rayo', dur: 2.2, vib: [60, 40, 120] },
   { id: 'butterflies', icon: '🦋', label: 'Mariposas morpho', dur: 4.2, vib: [8, 50, 8, 50, 8] },
   { id: 'leaves', icon: '🌿', label: 'Selva', dur: 3.8, vib: [10, 60, 10] },
-  { id: 'shake', icon: '📳', label: 'Temblor', dur: 1, vib: [40, 30, 40, 30, 60, 30, 80] },
+  { id: 'shake', icon: '📳', label: 'Temblor', dur: 2, vib: [40, 30, 40, 30, 60, 30, 80] },
   { id: 'stars', icon: '✨', label: 'Estrellas', dur: 3, vib: [8, 40, 8] },
   { id: 'bubbles', icon: '🫧', label: 'Burbujas', dur: 3.6, vib: [6, 40, 6, 40, 6] },
   { id: 'notes', icon: '🎶', label: 'Notas de salsa', dur: 3.4, vib: [12, 90, 12, 90, 12] },
@@ -20,7 +20,7 @@ export const EFFECTS = [
   { id: 'sob', icon: '😭', label: 'Llanto dramático', dur: 3.4, vib: [30, 60, 30, 60, 30, 60, 120] },
 ];
 export const FX_BY_ID = Object.fromEntries(EFFECTS.map(e => [e.id, e]));
-const DEF = { show18: false, age18: false, on: true, snd: true, vib: true, auto: true, anim: true, vol: 0.35, reduce: null };
+const DEF = { show18: false, age18: false, on: true, snd: true, vib: true, auto: true, anim: true, vol: 0.6, reduce: null };
 export const fxPrefs = () => ({ ...DEF, ...(S.prefs?.fx || {}) });
 export function setFx(patch) { S.prefs.fx = { ...(S.prefs.fx || {}), ...patch }; savePrefs(); applyMotion(); }
 /** «Reducir movimiento»: ajuste propio de DUNA; si no se tocó, sigue al del teléfono (prefers-reduced-motion). */

@@ -2,34 +2,34 @@
 // Nada de personas reales ni famosos, ni imágenes ni personajes de memes ajenos: se recrea la SITUACIÓN, no la imagen.
 // Sin desnudez ni contenido sexual explícito; alcohol y cigarro/hookah solo como caricatura (no promocionan marcas ni productos).
 // Se cargan solo si la persona confirma ser mayor de 18 y activa «Mostrar stickers +18» (o al tocar uno recibido).
-import { BG, st4, T, compose } from './packs.js';
+import { BG, st4, T, compose, face } from './packs.js';
 const dk = '#14110F', S1 = '#F2B38A', S2 = '#C98A5E', S3 = '#8D5A3B', S4 = '#FBD3B0';
 const EY = (t, sk) => [-8, 8].map((ex, i) => {
   switch (t) {
     case 'droop': return `<circle cx="${ex}" cy="-3" r="6" fill="#fff"/><circle cx="${ex}" cy="0" r="3" fill="${dk}"/><path d="M${ex - 7} -10H${ex + 7}V-3H${ex - 7}z" fill="${sk}"/><path d="M${ex - 6} -3H${ex + 6}" stroke="${dk}" stroke-width="2"/><path d="M${ex - 5} 5q5 3 10 0" stroke="#6B4F7A" stroke-width="1.6" fill="none" opacity=".6"/>`;
-    case 'wide': return `<circle cx="${ex}" cy="-3" r="7.5" fill="#fff" stroke="${dk}" stroke-width="1"/><circle cx="${ex}" cy="-3" r="2" fill="${dk}"/>`;
+    case 'wide': return `<g class="blink"><circle cx="${ex}" cy="-3" r="7.5" fill="#fff" stroke="${dk}" stroke-width="1"/><circle cx="${ex}" cy="-3" r="2" fill="${dk}"/></g>`;
     case 'spiral': return `<g class="spin2"><circle cx="${ex}" cy="-3" r="6.5" fill="#fff"/><path d="M${ex} -3a1.5 1.5 0 1 1 3 0a3 3 0 1 1-6 0a4.5 4.5 0 1 1 9 0" stroke="${dk}" stroke-width="1.4" fill="none"/></g>`;
     case 'heart': return `<path class="pul" d="M${ex} 3C${ex - 9} -3 ${ex - 6} -10 ${ex} -5C${ex + 6} -10 ${ex + 9} -3 ${ex} 3z" fill="#FF3B6B"/>`;
     case 'happy': return `<path d="M${ex - 5} -1Q${ex} -9 ${ex + 5} -1" stroke="${dk}" stroke-width="2.6" fill="none" stroke-linecap="round"/>`;
     case 'closed': return `<path d="M${ex - 5} -3Q${ex} 1 ${ex + 5} -3" stroke="${dk}" stroke-width="2.6" fill="none" stroke-linecap="round"/>`;
     case 'wink': return i ? `<path d="M${ex - 5} -1Q${ex} -8 ${ex + 5} -1" stroke="${dk}" stroke-width="2.6" fill="none" stroke-linecap="round"/>` : `<circle cx="${ex}" cy="-3" r="6" fill="#fff"/><circle cx="${ex + 1}" cy="-2" r="3" fill="${dk}"/>`;
-    case 'roll': return `<circle cx="${ex}" cy="-3" r="6" fill="#fff"/><circle cx="${ex}" cy="-7" r="2.8" fill="${dk}"/>`;
+    case 'roll': return `<g class="blink"><circle cx="${ex}" cy="-3" r="6" fill="#fff"/><circle cx="${ex}" cy="-7" r="2.8" fill="${dk}"/></g>`;
     case 'star': return `<path class="pul" d="M${ex} -11l2.3 5 5.2.6-3.9 3.5 1.1 5.2-4.7-2.7-4.7 2.7 1.1-5.2-3.9-3.5 5.2-.6z" fill="#FFD93D" stroke="#B8860B" stroke-width="1"/>`;
     case 'x': return `<path d="M${ex - 5} -8l10 10M${ex + 5} -8l-10 10" stroke="${dk}" stroke-width="2.6" stroke-linecap="round"/>`;
-    case 'side': return `<circle cx="${ex}" cy="-3" r="6" fill="#fff"/><circle cx="${ex + 3.2}" cy="-3" r="3" fill="${dk}"/>`;
+    case 'side': return `<g class="blink"><circle cx="${ex}" cy="-3" r="6" fill="#fff"/><circle cx="${ex + 3.2}" cy="-3" r="3" fill="${dk}"/></g>`;
     case 'shades': return '';
     default: return `<g class="blink"><circle cx="${ex}" cy="-3" r="6" fill="#fff"/><circle cx="${ex + 1}" cy="-2" r="3" fill="${dk}"/></g>`;
   }
 }).join('');
 const MO = {
-  smile: `<path d="M-8 9Q0 18 8 9" stroke="${dk}" stroke-width="3" fill="none" stroke-linecap="round"/>`,
-  grin: `<path d="M-11 8Q0 25 11 8z" fill="#fff" stroke="${dk}" stroke-width="2.5" stroke-linejoin="round"/>`,
+  smile: `<g class="talk"><path d="M-8 9Q0 18 8 9" stroke="${dk}" stroke-width="3" fill="none" stroke-linecap="round"/></g>`,
+  grin: `<g class="talk"><path d="M-11 8Q0 25 11 8z" fill="#fff" stroke="${dk}" stroke-width="2.5" stroke-linejoin="round"/></g>`,
   flat: `<path d="M-7 12H7" stroke="${dk}" stroke-width="3" stroke-linecap="round"/>`,
   frown: `<path d="M-8 15Q0 6 8 15" stroke="${dk}" stroke-width="3" fill="none" stroke-linecap="round"/>`,
-  o: `<ellipse cx="0" cy="12" rx="4.5" ry="6" fill="${dk}"/>`,
-  smirk: `<path d="M-8 12Q2 15 9 6" stroke="${dk}" stroke-width="3" fill="none" stroke-linecap="round"/>`,
-  tongue: `<path d="M-11 8Q0 25 11 8z" fill="#fff" stroke="${dk}" stroke-width="2.5" stroke-linejoin="round"/><path d="M-4 15Q0 25 6 15z" fill="#FF6B8A"/>`,
-  big: `<path d="M-12 6Q0 34 12 6z" fill="#5A0F1B" stroke="${dk}" stroke-width="2.5" stroke-linejoin="round"/><path d="M-5 17Q0 26 5 17z" fill="#FF6B8A"/>`,
+  o: `<g class="talk"><ellipse cx="0" cy="12" rx="4.5" ry="6" fill="${dk}"/></g>`,
+  smirk: `<g class="talk"><path d="M-8 12Q2 15 9 6" stroke="${dk}" stroke-width="3" fill="none" stroke-linecap="round"/></g>`,
+  tongue: `<g class="talk"><path d="M-11 8Q0 25 11 8z" fill="#fff" stroke="${dk}" stroke-width="2.5" stroke-linejoin="round"/><path d="M-4 15Q0 25 6 15z" fill="#FF6B8A"/></g>`,
+  big: `<g class="talk"><path d="M-12 6Q0 34 12 6z" fill="#5A0F1B" stroke="${dk}" stroke-width="2.5" stroke-linejoin="round"/><path d="M-5 17Q0 26 5 17z" fill="#FF6B8A"/></g>`,
   pucker: `<ellipse cx="0" cy="12" rx="6" ry="4.5" fill="#E8466C" stroke="#A31C3F" stroke-width="1.5"/>`,
 };
 const BR = {
@@ -41,8 +41,11 @@ const BR = {
 };
 /** Personaje: cabeza (+ torso si lleva camisa). x,y centro de la cabeza; s escala; cls animación; over = extras encima. */
 function P(o = {}) {
-  const { skin = S1, hair = 'short', hc = '#2B1608', eyes = 'open', mouth = 'smile', brow = '', blush = 0, sweat = 0, beard = 0, x = 60, y = 46, s = 1, cls = '', shirt = '', over = '', back = '' } = o;
-  let r = shirt ? `<path d="M-32 60Q-32 28 0 28Q32 28 32 60V90H-32z" fill="${shirt}"/><path d="M-6 28Q0 36 6 28" fill="${skin}"/>` : '';
+  const { skin = S1, hair = 'short', hc = '#2B1608', eyes = 'open', mouth = 'smile', brow = '', blush = 0, sweat = 0, beard = 0, x = 60, y = 46, s = 1, cls = '', shirt = '', over = '', back = '', arms = 'down' } = o;
+  // cuerpo de muñeco: torso redondeado + brazos articulados (hombro) — la cabeza va en su propio grupo (.hd)
+  let tor = shirt ? `<path d="M-27 66Q-32 30 0 28Q32 30 27 66Q0 76 -27 66z" fill="${shirt}"/><path d="M-6 28Q0 36 6 28" fill="${skin}"/>` : '';
+  if (shirt && arms !== 'none') { const arm = d => { const up = arms === 'up' || (arms === 'wave' && d > 0); return up ? `<g class="wave${d < 0 ? ' l' : ''}"><path d="M${d * 24} 38Q${d * 38} 30 ${d * 40} 12" stroke="${shirt}" stroke-width="9" fill="none" stroke-linecap="round"/><circle cx="${d * 40}" cy="9" r="6" fill="${skin}"/></g>` : `<g class="${d < 0 ? 'arL' : 'arR'}"><path d="M${d * 24} 36Q${d * 34} 46 ${d * 33} 60" stroke="${shirt}" stroke-width="9" fill="none" stroke-linecap="round"/><circle cx="${d * 33}" cy="63" r="6" fill="${skin}"/></g>`; }; tor += arm(-1) + arm(1); }
+  let r = '';
   if (hair === 'long') r += `<path d="M-25 -6Q-34 40 -18 40L18 40Q34 40 25 -6Z" fill="${hc}"/>`;
   r += `<circle cx="-22" cy="2" r="5" fill="${skin}"/><circle cx="22" cy="2" r="5" fill="${skin}"/><ellipse cx="0" cy="0" rx="22" ry="24" fill="${skin}"/>`;
   if (hair === 'curly') r += `<g fill="${hc}"><circle cx="-14" cy="-20" r="9"/><circle cx="0" cy="-25" r="10"/><circle cx="14" cy="-20" r="9"/><circle cx="-21" cy="-9" r="7"/><circle cx="21" cy="-9" r="7"/></g>`;
@@ -54,9 +57,15 @@ function P(o = {}) {
   if (blush) r += '<circle cx="-14" cy="8" r="4.5" fill="#FF7B8A" opacity=".55"/><circle cx="14" cy="8" r="4.5" fill="#FF7B8A" opacity=".55"/>';
   r += eyes === 'shades' ? '<path d="M-18 -8H18V1Q18 6 11 6H4Q0 4-4 6H-11Q-18 6-18 1z" fill="#111"/><path d="M-14 -6l8 0" stroke="#fff" stroke-width="1.5" opacity=".5"/>' : EY(eyes, skin);
   r += (BR[brow] || '') + (MO[mouth] || '') + (sweat ? '<path class="up" d="M20 -12q-4 7 0 9q4-2 0-9z" fill="#7BD0FF"/>' : '') + over;
-  return `<g transform="translate(${x} ${y}) scale(${s})">${back}<g class="${cls}">${r}</g></g>`;
+  return `<g transform="translate(${x} ${y}) scale(${s})">${back}<g class="${cls}">${tor}<g class="hd">${r}</g></g></g>`;
 }
-const cap = txt => { const n = txt.length, fs = Math.max(9, Math.min(13, 13.5 - Math.max(0, n - 11) * .35)), w = n * fs * .6; return `<rect x="7" y="93" width="106" height="21" rx="9" fill="#14110F" opacity=".84"/><text x="60" y="${107.5 - (13 - fs) * .15}" font-size="${fs}" font-family="system-ui,sans-serif" font-weight="800" text-anchor="middle" fill="#fff"${w > 98 ? ' textLength="98" lengthAdjust="spacingAndGlyphs"' : ''}>${txt}</text>`; };
+const cap = txt => {
+  // texto de meme: grande, blanco con borde negro; si es largo, en dos líneas
+  const w = txt.split(' '); let L = [txt];
+  if (txt.length > 13 && w.length > 1) { let b = null; for (let i = 1; i < w.length; i++) { const a = w.slice(0, i).join(' '), c = w.slice(i).join(' '), m = Math.max(a.length, c.length); if (!b || m < b[0]) b = [m, a, c]; } L = [b[1], b[2]]; }
+  const out = L.map((t, i) => { const n = t.length, fs = Math.min(21, Math.max(13, 128 / (n * .6))), wd = n * fs * .66, y = L.length === 1 ? 122 : 103 + i * 19; return `<text x="60" y="${y}" font-size="${fs.toFixed(1)}"${wd > 104 ? ' textLength="' + Math.min(128, Math.round(wd > 128 ? 128 : wd)) + '" lengthAdjust="spacingAndGlyphs"' : ''}>${t}</text>`; }).join('');
+  return `<g class="capt" font-family="Impact,'Arial Black','Arial Narrow',system-ui,sans-serif" font-weight="900" text-anchor="middle" fill="#fff" stroke="#14110F" stroke-width="5" stroke-linejoin="round" paint-order="stroke">${out}</g>`;
+};
 const cup = (x, y, c = '#fff') => `<g><rect x="${x}" y="${y}" width="13" height="13" rx="3" fill="${c}"/><path d="M${x + 13} ${y + 3}h3a3 3 0 0 1 0 7h-3" stroke="${c}" stroke-width="2.4" fill="none"/><path class="up" d="M${x + 4} ${y - 2}q-4-5 0-9M${x + 9} ${y - 2}q-4-5 0-9" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round" opacity=".8"/></g>`;
 const smoke = (x, y, n = 3, c = '#E5E7EB') => Array.from({ length: n }, (_, i) => `<path class="up" style="animation-delay:${(i * .7).toFixed(1)}s;animation-duration:2.6s" d="M${x + i * 3} ${y}q-7-8 0-15t0-15" stroke="${c}" stroke-width="3.2" fill="none" stroke-linecap="round" opacity=".85"/>`).join('');
 const cig = (x, y, r = 0) => `<g transform="rotate(${r} ${x} ${y})"><rect x="${x}" y="${y - 1.8}" width="17" height="3.6" rx="1.5" fill="#fff"/><rect x="${x}" y="${y - 1.8}" width="5" height="3.6" fill="#E8A53A"/><circle class="fk" cx="${x + 17.5}" cy="${y}" r="2.2" fill="#FF5A1F"/></g>`;
@@ -145,5 +154,5 @@ const D = [
 export const STK18 = D.map(([id, pack, label, e, fx, bg, body]) => ({ id, pack, label, e, fx, bg, body }));
 export const STK18_BY_ID = Object.fromEntries(STK18.map(s => [s.id, s]));
 const C = new Map();
-export function stickerSvg18(id, still = false) { const s = STK18_BY_ID[id]; if (!s) return ''; const k = id + (still ? '!' : ''); if (!C.has(k)) C.set(k, compose(s.bg, s.body, still)); return C.get(k); }
+export function stickerSvg18(id, still = false) { const s = STK18_BY_ID[id]; if (!s) return ''; const k = id + (still ? '!' : ''); if (!C.has(k)) C.set(k, compose(s.bg, s.body, still, id)); return C.get(k); }
 export const packUrl18 = (id, still = false) => { const v = stickerSvg18(id, still); return v ? 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(v) : ''; };

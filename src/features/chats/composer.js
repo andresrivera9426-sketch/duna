@@ -213,7 +213,7 @@ function drawPanel(panel, c) {
       body.append(h('h4', null, 'Mis stickers'), mine, h('h4', null, 'DUNA'), h('div', { class: 'sg' }, Object.entries(STICKERS).map(([id, s]) => h('button', { title: s.label, onclick: () => { panel.hidden = true; import('../fx/packs.js').then(Pk => { const fx = fxOn() ? Pk.LEGACY_FX[id] : null; if (fx) playFx(fx, { from: 'send' }); sendMessage(c.id, { kind: 'sticker', meta: fx ? { id, label: s.label, fx } : { id, label: s.label }, reply_to: reply?.id }).catch(e => toast(e.message)); clearExtra(); }); } }, h('img', { src: stickerUrl(id), alt: s.label })))));
       const pkSlot = h('div', { id: 'pk-slot' }); body.prepend(pkSlot);
       import('../fx/stickerpanel.js').then(PP => {
-        const send = (st, fxId) => { panel.hidden = true; const fx = fxOn() ? (fxId || st.fx) : null; if (fx) playFx(fx, { from: 'send' }); sendMessage(c.id, { kind: 'text', body: st.e, meta: fx ? { stk: st.id, fx } : { stk: st.id }, reply_to: reply?.id }).catch(e => toast(e.message)); clearExtra(); };
+        const send = (st, fxId) => { panel.hidden = true; const fx = fxOn() ? (fxId || st.fx) : null; if (fx) playFx(fx, { from: 'send', stk: st.id }); sendMessage(c.id, { kind: 'text', body: st.e, meta: fx ? { stk: st.id, fx } : { stk: st.id }, reply_to: reply?.id }).catch(e => toast(e.message)); clearExtra(); };
         pkSlot.append(PP.packPanel({ onSend: st => send(st), onPick: st => import('../fx/picker.js').then(m => m.fxPicker({ title: st.label + ' · efecto', current: st.fx, preview: id => playFx(id, { from: 'preview' }), onSend: id => send(st, id) })) }));
       });
     } else {

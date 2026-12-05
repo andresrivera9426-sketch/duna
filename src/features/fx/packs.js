@@ -24,6 +24,15 @@ const CSS = `svg *{transform-box:fill-box;transform-origin:50% 50%}
 .jig{animation:jig .7s ease-in-out infinite}@keyframes jig{0%,100%{transform:rotate(-12deg) scaleY(.95)}50%{transform:rotate(12deg) scaleY(1.05)}}
 .rg{animation:rg 2.2s ease-out infinite}@keyframes rg{0%{transform:scale(.3) translateX(-8px);opacity:0}30%{opacity:1}100%{transform:scale(1.5) translateX(16px);opacity:0}}
 .cl{animation:cl 1.8s ease-in-out infinite}@keyframes cl{50%{transform:scale(1.18)}}
+.ent{animation:ent .8s cubic-bezier(.2,1.5,.4,1) both;transform-origin:50% 90%}@keyframes ent{0%{transform:translateY(34px) scale(.15) rotate(-14deg);opacity:0}35%{opacity:1}62%{transform:translateY(-6px) scale(1.12,.9) rotate(4deg)}82%{transform:scale(.96,1.05)}100%{transform:none}}
+.sq{animation:sq 1.7s ease-in-out .8s infinite;transform-origin:50% 100%}@keyframes sq{0%,100%{transform:none}28%{transform:scale(1.045,.955)}58%{transform:scale(.97,1.04) translateY(-3px)}}
+.hd{animation:hd 2.4s ease-in-out infinite;transform-origin:50% 95%}@keyframes hd{0%,100%{transform:rotate(-5deg)}50%{transform:rotate(5deg) translateY(-1.5px)}}
+.talk{animation:talk .3s ease-in-out infinite alternate;transform-origin:50% 0}@keyframes talk{from{transform:scaleY(.5)}}
+.arL{animation:arL 1.2s ease-in-out infinite;transform-origin:90% 8%}@keyframes arL{50%{transform:rotate(18deg)}}
+.arR{animation:arR 1.2s ease-in-out infinite;transform-origin:10% 8%}@keyframes arR{50%{transform:rotate(-18deg)}}
+.wave{animation:wave .42s ease-in-out infinite alternate;transform-origin:10% 92%}.wave.l{transform-origin:90% 92%}@keyframes wave{from{transform:rotate(-24deg)}to{transform:rotate(22deg)}}
+.ft{animation:ft .45s ease-in-out infinite alternate;transform-origin:50% 100%}.ft2{animation-delay:.45s}@keyframes ft{to{transform:translateY(-4px) rotate(-10deg)}}
+.capt{animation:capt .55s cubic-bezier(.2,1.7,.4,1) .45s both;transform-origin:50% 50%}@keyframes capt{0%{transform:scale(0) rotate(-8deg)}100%{transform:none}}
 .dsh{stroke-dasharray:6 8;animation:dsh 1.2s linear infinite}@keyframes dsh{to{stroke-dashoffset:-28}}`;
 const defs = (a, b) => `<defs><linearGradient id="g" x1=".1" y1="0" x2=".9" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs>`;
 const BG = {
@@ -35,9 +44,9 @@ const BG = {
   card: (a, b) => '<!--card-->' + defs(a, b) + '<rect x="5" y="5" width="110" height="110" rx="24" fill="url(#g)" stroke="#fff" stroke-width="5"/>',
   space: (a, b) => '<!--circle-->' + defs(a, b) + '<circle cx="60" cy="60" r="54" fill="url(#g)" stroke="#fff" stroke-width="5"/><circle cx="60" cy="60" r="48" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="1.5" stroke-dasharray="2 6"/>',
 };
-const st4 = (x, y, r, f = '#fff', c = 'tw') => `<path class="${c}" d="M${x} ${y - r}Q${x} ${y} ${x + r} ${y}Q${x} ${y} ${x} ${y + r}Q${x} ${y} ${x - r} ${y}Q${x} ${y} ${x} ${y - r}z" fill="${f}"/>`;
+const st4 = (x, y, r, f = '#FFE066', c = 'tw') => `<path class="${c}" d="M${x} ${y - r}Q${x} ${y} ${x + r} ${y}Q${x} ${y} ${x} ${y + r}Q${x} ${y} ${x - r} ${y}Q${x} ${y} ${x} ${y - r}z" fill="${f}"/>`;
 const eye = (x, y, r = 5, p = '#14110F') => `<g class="blink"><circle cx="${x}" cy="${y}" r="${r}" fill="#fff"/><circle cx="${x + 1}" cy="${y + 1}" r="${r * .55}" fill="${p}"/></g>`;
-const T = (x, y, s, t, f = '#fff', extra = '') => `<text x="${x}" y="${y}" font-size="${s}" font-family="system-ui,sans-serif" font-weight="800" text-anchor="middle" fill="${f}" ${extra}>${t}</text>`;
+const T = (x, y, s, t, f = '#fff', extra = '') => `<text x="${x}" y="${y}" font-size="${s}" font-family="system-ui,sans-serif" font-weight="800" text-anchor="middle" fill="${f === '#fff' || f === '#FFFFFF' ? '#3B3355' : f}" ${extra}>${t}</text>`;
 
 export const PACKS = [
   { id: 'selva', name: 'Selva', icon: '🦜', desc: 'Amazonia y Putumayo' },
@@ -102,14 +111,47 @@ const D = [
 ];
 const CLIP = { blob: 'M60 5C90 3 116 24 115 58S92 116 57 115 4 92 5 58 28 7 60 5z', circle: 'M6 60a54 54 0 1 0 108 0a54 54 0 1 0-108 0', stamp: 'M13 60a47 47 0 1 0 94 0a47 47 0 1 0-94 0', hex: 'M60 5l49 28v54l-49 28-49-28V33z', arch: 'M12 114V58a48 48 0 0 1 96 0v56z', card: 'M29 5H91Q115 5 115 29V91Q115 115 91 115H29Q5 115 5 91V29Q5 5 29 5z' };
 export { BG, st4, eye, T, CSS };
-export function compose(bg, body, still = false) { return `<svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg"><style>${CSS}${still ? '*{animation:none!important}' : ''}</style><clipPath id="c"><path d="${CLIP[bg.slice(4, bg.indexOf('-->'))]}"/></clipPath>${bg}<g clip-path="url(#c)">${body}</g></svg>`; }
+// Muñeco recortado (v120): sin fondo ni marco; contorno blanco tipo sticker + borde y sombra suaves (filtro SVG),
+// entrada con rebote y «respiración» (squash & stretch). Las caras y extremidades se animan por partes.
+const FILT = '<filter id="o" x="-12%" y="-12%" width="124%" height="124%" color-interpolation-filters="sRGB"><feMorphology in="SourceAlpha" operator="dilate" radius="3.4" result="d"/><feMorphology in="SourceAlpha" operator="dilate" radius="4.4" result="e"/><feGaussianBlur in="e" stdDeviation="2.2" result="b"/><feOffset in="b" dy="3.5" result="o2"/><feComponentTransfer in="o2" result="sh"><feFuncA type="linear" slope=".32"/></feComponentTransfer><feFlood flood-color="#1F2937" flood-opacity=".4"/><feComposite in2="e" operator="in" result="rim"/><feFlood flood-color="#fff"/><feComposite in2="d" operator="in" result="w"/><feMerge><feMergeNode in="sh"/><feMergeNode in="rim"/><feMergeNode in="w"/><feMergeNode in="SourceGraphic"/></feMerge></filter>';
+const dk0 = '#14110F';
+// Cara de dibujo animado para frutas y objetos: ojos que parpadean, boca que «habla», cachetes y (opcional) brazos y pies de caricatura.
+export function face(x, y, k = 1, mood = 'happy', lim = null) {
+  const E = mood === 'love' ? [-9, 9].map(ex => `<path class="pul" d="M${ex} 2C${ex - 8} -4 ${ex - 5} -11 ${ex} -6C${ex + 5} -11 ${ex + 8} -4 ${ex} 2z" fill="#FF3B6B" stroke="${dk0}" stroke-width="1.2"/>`).join('')
+    : mood === 'cool' ? `<path d="M-17 -9H17V-1Q17 4 10 4H4Q0 2-4 4H-10Q-17 4-17 -1z" fill="${dk0}"/><path d="M-13 -7h7" stroke="#fff" stroke-width="1.6" opacity=".6"/>`
+    : `<g class="blink">${[-9, 9].map(ex => `<circle cx="${ex}" cy="-4" r="${mood === 'wow' ? 7 : 6}" fill="#fff" stroke="${dk0}" stroke-width="1.4"/><circle cx="${ex + 1}" cy="-3" r="${mood === 'wow' ? 2.6 : 3.4}" fill="${dk0}"/><circle cx="${ex + 2.2}" cy="-5" r="1.2" fill="#fff"/>`).join('')}</g>`;
+  const B = mood === 'angry' ? `<path d="M-16 -15L-4 -9M16 -15L4 -9" stroke="${dk0}" stroke-width="3" stroke-linecap="round"/>` : '';
+  const M = mood === 'wow' ? `<g class="talk"><ellipse cx="0" cy="11" rx="5" ry="6.5" fill="#5A0F1B" stroke="${dk0}" stroke-width="2"/></g>`
+    : mood === 'angry' ? `<g class="talk"><path d="M-9 8H9Q9 15 0 15Q-9 15-9 8z" fill="#fff" stroke="${dk0}" stroke-width="2"/></g>`
+    : `<g class="talk"><path d="M-9 6Q0 20 9 6z" fill="#5A0F1B" stroke="${dk0}" stroke-width="2" stroke-linejoin="round"/><path d="M-4 11Q0 17 5 11z" fill="#FF6B8A"/></g>`;
+  const C = '<circle cx="-14" cy="6" r="4" fill="#FF6B8A" opacity=".55"/><circle cx="14" cy="6" r="4" fill="#FF6B8A" opacity=".55"/>';
+  let L = '';
+  if (lim) { const [w, fy, up] = lim; const arm = (d) => { const xs = d * w; return up && d > 0 ? `<g class="wave"><path d="M${xs} 4q${d * 12} -8 ${d * 14} -22" stroke="${dk0}" stroke-width="3.4" fill="none" stroke-linecap="round"/><circle cx="${xs + d * 14}" cy="-20" r="5" fill="#fff" stroke="${dk0}" stroke-width="2"/></g>` : `<g class="${d < 0 ? 'arL' : 'arR'}"><path d="M${xs} 4q${d * 12} 4 ${d * 14} 16" stroke="${dk0}" stroke-width="3.4" fill="none" stroke-linecap="round"/><circle cx="${xs + d * 14}" cy="21" r="5" fill="#fff" stroke="${dk0}" stroke-width="2"/></g>`; };
+    L = arm(-1) + arm(1) + `<g class="ft"><path d="M-9 ${fy - y}v-6" stroke="${dk0}" stroke-width="3.4"/><ellipse cx="-12" cy="${fy - y + 2}" rx="7" ry="4" fill="${dk0}"/></g><g class="ft ft2"><path d="M9 ${fy - y}v-6" stroke="${dk0}" stroke-width="3.4"/><ellipse cx="12" cy="${fy - y + 2}" rx="7" ry="4" fill="${dk0}"/></g>`; }
+  return `<g transform="translate(${x} ${y}) scale(${k})">${L}<g class="hd">${C}${E}${B}${M}</g></g>`;
+}
+// [x, y, escala, ánimo, [medio ancho para brazos, y de los pies, brazo arriba], dentro del primer grupo animado]
+const FACES = {
+  lulo: [60, 68, 1, 'happy', [32, 100, 1]], pitahaya: [60, 70, .95, 'wow', [34, 98]], maracuya: [60, 68, .9, 'happy', [34, 100, 1]], guanabana: [60, 70, 1, 'cool', [36, 104, 1]],
+  cristal: [60, 72, .75, 'wow', [26, 104]], corazon: [60, 60, .9, 'love', [38, 100, 1]], rayo: [62, 58, .62, 'angry'], trompeta: [34, 66, .55, 'happy'],
+  congas: [46, 78, .6, 'happy'], chiva: [60, 64, .7, 'happy'], vueltiao: [60, 58, .8, 'happy', [30, 96, 1]], cometa: [40, 69, .55, 'wow'], ovni: [60, 44, .5, 'happy'], galaxia: [60, 60, .6, 'cool', null, 0],
+};
+function inject(body, add) {
+  if (!body.startsWith('<g')) return body + add; let d = 0; const re = /<g[\s>]|<\/g>/g; let m;
+  while ((m = re.exec(body))) { if (m[0] === '</g>') { if (--d === 0) return body.slice(0, m.index) + add + body.slice(m.index); } else d++; }
+  return body + add;
+}
+export function compose(bg, body, still = false, id = '') {
+  const defs = (bg.match(/<defs>.*?<\/defs>/) || [''])[0]; let capt = ''; const ci = body.indexOf('<g class="capt"'); if (ci >= 0) { const ce = body.indexOf('</g>', ci) + 4; capt = body.slice(ci, ce); body = body.slice(0, ci) + body.slice(ce); } const F = FACES[id]; if (F) { const f = face(F[0], F[1], F[2], F[3], F[4]); body = F[5] === 0 ? body + f : inject(body, f); }
+  return `<svg viewBox="-8 -8 136 136" xmlns="http://www.w3.org/2000/svg"><style>${CSS}${still ? '*{animation:none!important}' : ''}</style><defs>${FILT}<clipPath id="c"><rect x="-6" y="-8" width="132" height="136" rx="58"/></clipPath></defs>${defs}<g filter="url(#o)"><g class="ent"><g class="sq"><g clip-path="url(#c)">${body}</g>${capt}</g></g></g></svg>`;
+}
 const SVGS = new Map();
 export const STK = D.map(([id, pack, label, e, fx, bg, body]) => ({ id, pack, label, e, fx, bg, body }));
 export const STK_BY_ID = Object.fromEntries(STK.map(s => [s.id, s]));
 export function stickerSvg(id, still = false) {
   const s = STK_BY_ID[id]; if (!s) return '';
   const k = id + (still ? '!' : ''); if (SVGS.has(k)) return SVGS.get(k);
-  const v = `<svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg"><style>${CSS}${still ? '*{animation:none!important}' : ''}</style><clipPath id="c"><path d="${CLIP[s.bg.slice(4, s.bg.indexOf('-->'))]}"/></clipPath>${s.bg}<g clip-path="url(#c)">${s.body}</g></svg>`;
+  const v = compose(s.bg, s.body, still, id);
   SVGS.set(k, v); return v;
 }
 export const packUrl = (id, still = false) => { const v = stickerSvg(id, still); return v ? 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(v) : ''; };

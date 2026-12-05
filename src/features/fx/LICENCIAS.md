@@ -20,3 +20,8 @@ No se usa ningún recurso CC0/CC-BY, por eso no hay atribuciones pendientes. Si 
 | Efectos Humo, Brindis y Llanto dramático | `engine.js` | Partículas dibujadas en canvas, código propio | Propiedad de DUNA |
 | Sonidos de esos 3 efectos (16 en total) | `sound.js` | Sintetizados con Web Audio, sin archivos | Propiedad de DUNA |
 Los packs +18 solo se muestran tras una declaración de mayoría de edad (no verificable) y el interruptor «Mostrar stickers +18».
+
+## v120 · muñecos animados y efectos/sonidos más fuertes
+- Los 101 stickers se dibujan como muñecos recortados (sin fondo ni marco) con contorno blanco y sombra hechos con un filtro SVG propio; caras, brazos y pies de caricatura añadidos a frutas y objetos: todo código/arte propio de DUNA.
+- Salto del muñeco a la pantalla, destello, onda expansiva, brillo y sacudida/zoom de cámara: código propio (canvas + Web Animations).
+- Sonidos: siguen 100 % sintetizados con Web Audio (bajos que caen, explosiones, subidas, barridos y «público» hecho con ruido filtrado), con compresor y limitador. No se usa ninguna muestra de audio de terceros (ni CC0), así que no hay licencias que registrar.

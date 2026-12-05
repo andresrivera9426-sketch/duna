@@ -988,3 +988,10 @@ a{color:var(--brand)}
 .pk-chips .pk-lock{border-style:dashed;border-color:#E11D48;color:#E11D48;font-weight:700}
 .stk18-ph{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border:2px dashed #E11D48;border-radius:18px;background:color-mix(in srgb,#E11D48 8%,var(--panel));color:var(--ink);cursor:pointer;padding:.4rem;text-align:center}
 .stk18-ph .stk18-e{font-size:2rem;filter:blur(5px)}.stk18-ph b{font-size:.85rem}.stk18-ph small{font-size:.65rem;color:var(--ink2)}
+/* v120 · muñecos y efectos fuertes */
+.fx-jump{position:fixed;z-index:49;pointer-events:none;will-change:transform;filter:drop-shadow(0 14px 22px rgba(0,0,0,.35))}
+.sticker.pk{width:176px;height:176px;margin:-16px -12px -8px;position:relative;z-index:1;overflow:visible}
+.pk-b{overflow:visible!important}
+.pk-s img{max-width:80px}
+.fx-still .fx-jump{display:none}
+.mrow.me .bubble.sticker-b .meta,.mrow.me .bubble.sticker-b .meta *,.mrow.me .bubble.emoji-b .meta,.mrow.me .bubble.emoji-b .meta *{color:var(--ink2)}
