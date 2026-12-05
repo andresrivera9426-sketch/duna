@@ -15,9 +15,12 @@ export const EFFECTS = [
   { id: 'notes', icon: '🎶', label: 'Notas de salsa', dur: 3.4, vib: [12, 90, 12, 90, 12] },
   { id: 'neon', icon: '💠', label: 'Neón', dur: 2.6, vib: [10, 25, 10, 25, 30] },
   { id: 'snow', icon: '❄️', label: 'Nieve', dur: 4, vib: [6] },
+  { id: 'smoke', icon: '💨', label: 'Humo', dur: 3.4, vib: [20, 90, 20] },
+  { id: 'cheers', icon: '🍻', label: 'Brindis', dur: 3.2, vib: [15, 40, 15, 40, 60] },
+  { id: 'sob', icon: '😭', label: 'Llanto dramático', dur: 3.4, vib: [30, 60, 30, 60, 30, 60, 120] },
 ];
 export const FX_BY_ID = Object.fromEntries(EFFECTS.map(e => [e.id, e]));
-const DEF = { on: true, snd: true, vib: true, auto: true, anim: true, vol: 0.35, reduce: null };
+const DEF = { show18: false, age18: false, on: true, snd: true, vib: true, auto: true, anim: true, vol: 0.35, reduce: null };
 export const fxPrefs = () => ({ ...DEF, ...(S.prefs?.fx || {}) });
 export function setFx(patch) { S.prefs.fx = { ...(S.prefs.fx || {}), ...patch }; savePrefs(); applyMotion(); }
 /** «Reducir movimiento»: ajuste propio de DUNA; si no se tocó, sigue al del teléfono (prefers-reduced-motion). */
@@ -29,6 +32,9 @@ applyMotion();
 
 // Palabras y emojis que disparan un efecto solos (como en iMessage/Telegram). Solo se usan al ENVIAR: el efecto viaja en el mensaje cifrado.
 const AUTO = [
+  [/🍻|🥂|🍾|brindemos|brindis|¡salud!|cheers/i, 'cheers'],
+  [/🚬|💨/, 'smoke'],
+  [/😭|llanto dram/i, 'sob'],
   [/feliz cumplea[ñn]os|cumple feliz|happy birthday|🎂|🎈/i, 'fireworks'],
   [/felicidades|felicitaciones|(?<![a-zá-ú])go+l+(?![a-zá-ú])|campeones|🎉|🥳|🎊/i, 'confetti'],
   [/te amo|te quiero|❤|😍|🥰|💕|💖|💘|💗|💞|😘/i, 'hearts'],
@@ -47,6 +53,9 @@ export function autoFx(text) {
   for (const [re, id] of AUTO) { if (re.test(t) && (id === 'fireworks' || id === 'confetti' || /^[\p{Extended_Pictographic}\s\u200d\ufe0f]+$/u.test(t) || t.length <= 60 || /feliz|te amo|te quiero|buenas noches/i.test(t))) return id; }
   return null;
 }
+// Stickers +18: los ids empiezan con «x-». Solo se ven si la persona confirmó ser mayor de 18 y activó «Mostrar stickers +18».
+export const is18 = id => typeof id === 'string' && id.startsWith('x-');
+export const can18 = () => { const p = fxPrefs(); return !!p.age18 && !!p.show18; };
 // Emojis sueltos grandes y animados
 const ANIM = { heart: /^[❤️💕💖💗💘💞🩷🧡💛💚💙💜🤍🖤🤎]+$/u, laugh: /^[😂🤣😆😹]+$/u, fire: /^[🔥]+$/u, clap: /^[👏🙌🎉🥳🎊]+$/u, wow: /^[😮😲🤯😱]+$/u, love: /^[😍🥰😘]+$/u };
 export function emojiAnim(t) { const s = (t || '').replace(/\uFE0F/g, ''); for (const [k, re] of Object.entries(ANIM)) if (re.test(s)) return k; return 'pop'; }

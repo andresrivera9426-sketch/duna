@@ -19,6 +19,11 @@ const CSS = `svg *{transform-box:fill-box;transform-origin:50% 50%}
 .hop{animation:hop .7s cubic-bezier(.3,.7,.4,1) infinite alternate}@keyframes hop{to{transform:translateY(-9px) scaleY(1.05)}}
 .bar{animation:bar .6s ease-in-out infinite alternate;transform-origin:50% 100%}@keyframes bar{from{transform:scaleY(.25)}}
 .dr{animation:dr 3s ease-in-out infinite alternate}@keyframes dr{to{transform:translateX(9px)}}
+.dn{animation:dn 1s linear infinite}@keyframes dn{0%{transform:translateY(-8px);opacity:0}20%{opacity:1}100%{transform:translateY(14px);opacity:0}}
+.nod{animation:nod 1.6s ease-in-out infinite}@keyframes nod{50%{transform:rotate(6deg) translateY(2px)}}
+.jig{animation:jig .7s ease-in-out infinite}@keyframes jig{0%,100%{transform:rotate(-12deg) scaleY(.95)}50%{transform:rotate(12deg) scaleY(1.05)}}
+.rg{animation:rg 2.2s ease-out infinite}@keyframes rg{0%{transform:scale(.3) translateX(-8px);opacity:0}30%{opacity:1}100%{transform:scale(1.5) translateX(16px);opacity:0}}
+.cl{animation:cl 1.8s ease-in-out infinite}@keyframes cl{50%{transform:scale(1.18)}}
 .dsh{stroke-dasharray:6 8;animation:dsh 1.2s linear infinite}@keyframes dsh{to{stroke-dashoffset:-28}}`;
 const defs = (a, b) => `<defs><linearGradient id="g" x1=".1" y1="0" x2=".9" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs>`;
 const BG = {
@@ -27,6 +32,7 @@ const BG = {
   stamp: (a, b) => '<!--stamp-->' + defs(a, b) + '<circle cx="60" cy="60" r="55" fill="none" stroke="#fff" stroke-width="6" stroke-dasharray="1 9" stroke-linecap="round"/><circle cx="60" cy="60" r="47" fill="url(#g)" stroke="#fff" stroke-width="4"/>',
   hex: (a, b) => '<!--hex-->' + defs(a, b) + '<path d="M60 5l49 28v54l-49 28-49-28V33z" fill="url(#g)" stroke="#fff" stroke-width="5" stroke-linejoin="round"/>',
   arch: (a, b) => '<!--arch-->' + defs(a, b) + '<path d="M12 114V58a48 48 0 0 1 96 0v56z" fill="url(#g)" stroke="#fff" stroke-width="5" stroke-linejoin="round"/>',
+  card: (a, b) => '<!--card-->' + defs(a, b) + '<rect x="5" y="5" width="110" height="110" rx="24" fill="url(#g)" stroke="#fff" stroke-width="5"/>',
   space: (a, b) => '<!--circle-->' + defs(a, b) + '<circle cx="60" cy="60" r="54" fill="url(#g)" stroke="#fff" stroke-width="5"/><circle cx="60" cy="60" r="48" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="1.5" stroke-dasharray="2 6"/>',
 };
 const st4 = (x, y, r, f = '#fff', c = 'tw') => `<path class="${c}" d="M${x} ${y - r}Q${x} ${y} ${x + r} ${y}Q${x} ${y} ${x} ${y + r}Q${x} ${y} ${x - r} ${y}Q${x} ${y} ${x} ${y - r}z" fill="${f}"/>`;
@@ -94,7 +100,9 @@ const D = [
   ['chiva', 'sabor', 'Chiva rumbera', '🚌', 'confetti', BG.stamp('#FACC15', '#DC2626'), `<g class="bob" style="animation-duration:.6s"><rect x="14" y="40" width="92" height="42" rx="8" fill="#FACC15"/><rect x="14" y="58" width="92" height="12" fill="#DC2626"/><rect x="14" y="70" width="92" height="12" fill="#2563EB"/><rect x="22" y="46" width="14" height="12" rx="2" fill="#BFE9FF"/><rect x="42" y="46" width="14" height="12" rx="2" fill="#BFE9FF"/><rect x="62" y="46" width="14" height="12" rx="2" fill="#BFE9FF"/><rect x="82" y="46" width="14" height="12" rx="2" fill="#BFE9FF"/><path d="M14 40h92" stroke="#7A5200" stroke-width="3"/><rect x="26" y="30" width="30" height="10" rx="3" fill="#8B5A2B"/><g class="spin2"><circle cx="34" cy="86" r="10" fill="#111"/><circle cx="34" cy="86" r="4" fill="#ddd"/></g><g class="spin2"><circle cx="86" cy="86" r="10" fill="#111"/><circle cx="86" cy="86" r="4" fill="#ddd"/></g></g>${T(98, 30, 14, '♫', '#fff', 'class="up"')}`],
   ['vueltiao', 'sabor', 'Sombrero vueltiao', '🎩', 'notes', BG.stamp('#F5E6C8', '#C9A66B'), `<g class="dc" style="transform-origin:50% 100%"><ellipse cx="60" cy="78" rx="46" ry="14" fill="#F3E3B8" stroke="#2B1608" stroke-width="3"/><path d="M34 76Q36 36 60 34Q84 36 86 76z" fill="#F3E3B8" stroke="#2B1608" stroke-width="3"/><path d="M36 66h48M37 58h46" stroke="#2B1608" stroke-width="5" stroke-dasharray="6 4"/><path d="M14 80q46 14 92 0" stroke="#2B1608" stroke-width="5" stroke-dasharray="6 4" fill="none"/></g>${T(96, 34, 16, '♪', '#7A4B00', 'class="up"')}`],
 ];
-const CLIP = { blob: 'M60 5C90 3 116 24 115 58S92 116 57 115 4 92 5 58 28 7 60 5z', circle: 'M6 60a54 54 0 1 0 108 0a54 54 0 1 0-108 0', stamp: 'M13 60a47 47 0 1 0 94 0a47 47 0 1 0-94 0', hex: 'M60 5l49 28v54l-49 28-49-28V33z', arch: 'M12 114V58a48 48 0 0 1 96 0v56z' };
+const CLIP = { blob: 'M60 5C90 3 116 24 115 58S92 116 57 115 4 92 5 58 28 7 60 5z', circle: 'M6 60a54 54 0 1 0 108 0a54 54 0 1 0-108 0', stamp: 'M13 60a47 47 0 1 0 94 0a47 47 0 1 0-94 0', hex: 'M60 5l49 28v54l-49 28-49-28V33z', arch: 'M12 114V58a48 48 0 0 1 96 0v56z', card: 'M29 5H91Q115 5 115 29V91Q115 115 91 115H29Q5 115 5 91V29Q5 5 29 5z' };
+export { BG, st4, eye, T, CSS };
+export function compose(bg, body, still = false) { return `<svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg"><style>${CSS}${still ? '*{animation:none!important}' : ''}</style><clipPath id="c"><path d="${CLIP[bg.slice(4, bg.indexOf('-->'))]}"/></clipPath>${bg}<g clip-path="url(#c)">${body}</g></svg>`; }
 const SVGS = new Map();
 export const STK = D.map(([id, pack, label, e, fx, bg, body]) => ({ id, pack, label, e, fx, bg, body }));
 export const STK_BY_ID = Object.fromEntries(STK.map(s => [s.id, s]));

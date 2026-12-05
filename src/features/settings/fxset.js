@@ -1,6 +1,6 @@
 // Ajustes › Efectos y stickers: efectos de pantalla, sonidos, vibración, reducir movimiento, volumen y prueba de cada efecto.
 import { h, sheet } from '../../shared/ui.js';
-import { fxPrefs, setFx, reduced, EFFECTS } from '../fx/prefs.js';
+import { fxPrefs, setFx, reduced, EFFECTS, can18 } from '../fx/prefs.js';
 import { playFx } from '../fx/trigger.js';
 export function fxSheet() {
   const p0 = () => fxPrefs();
@@ -19,6 +19,7 @@ export function fxSheet() {
     h('label', { class: 'fx-vol' }, h('span', null, 'Volumen (bajo por defecto)'), vol),
     sw('vib', nat ? 'Vibración' : 'Vibración (solo en teléfonos Android)', 'fx-vib'),
     sw('anim', 'Stickers animados (si se apaga, se ven quietos)', 'fx-anim'),
+    h('label', { class: 'switch' }, h('input', { type: 'checkbox', id: 'fx-18', checked: can18(), onchange: async e => { const el = e.target; if (el.checked) { const { ask18 } = await import('../fx/age18.js'); if (!(await ask18())) el.checked = false; } else setFx({ show18: false }); note(); } }), h('span', null, '🔞 Mostrar stickers +18 (humor adulto: alcohol, cigarro, groserías suaves y picardía)')),
     reduce, status,
     h('h4', null, 'Probar un efecto'), tests,
     h('h4', null, 'ℹ️ Detalles'),

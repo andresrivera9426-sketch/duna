@@ -983,3 +983,8 @@ a{color:var(--brand)}
 @keyframes aemoClap{0%,100%{transform:scale(1) rotate(0)}50%{transform:scale(1.2) rotate(-8deg)}}
 @keyframes aemoWow{0%,100%{transform:scale(1)}50%{transform:scale(1.28)}}
 .fx-still .aemo,.fx-still #conv.fx-shake,.fx-still .comp-box.fx-glow{animation:none}
+/* v119 · stickers +18 */
+.pk-chips .pk18{font-style:normal;font-size:.62rem;font-weight:800;background:#E11D48;color:#fff;border-radius:6px;padding:0 4px;margin-left:5px;vertical-align:1px}
+.pk-chips .pk-lock{border-style:dashed;border-color:#E11D48;color:#E11D48;font-weight:700}
+.stk18-ph{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border:2px dashed #E11D48;border-radius:18px;background:color-mix(in srgb,#E11D48 8%,var(--panel));color:var(--ink);cursor:pointer;padding:.4rem;text-align:center}
+.stk18-ph .stk18-e{font-size:2rem;filter:blur(5px)}.stk18-ph b{font-size:.85rem}.stk18-ph small{font-size:.65rem;color:var(--ink2)}

@@ -23,6 +23,9 @@ const SND = {
   bubbles: t => [0, .12, .26, .4].forEach((d, i) => tone(300 + i * 90, t + d, .12, 'sine', .35, 900 + i * 120)),
   notes: t => [523, 659, 784, 880, 784, 1047].forEach((f, i) => { tone(f, t + i * .1, .22, 'triangle', .28); tone(f * 2, t + i * .1, .1, 'sine', .08); }),
   neon: t => { const o = ac.createOscillator(), fl = ac.createBiquadFilter(), v = ac.createGain(); o.type = 'sawtooth'; o.frequency.value = 110; fl.type = 'lowpass'; fl.frequency.setValueAtTime(200, t); fl.frequency.exponentialRampToValueAtTime(3500, t + .5); v.gain.setValueAtTime(.0001, t); v.gain.exponentialRampToValueAtTime(.35, t + .1); v.gain.exponentialRampToValueAtTime(.0001, t + .7); o.connect(fl).connect(v).connect(master); o.start(t); o.stop(t + .75); tone(1800, t + .55, .15, 'square', .15, 400); },
+  smoke: t => { hiss(t, 1.1, .5, 'lowpass', 900, 250); hiss(t + .15, .9, .22, 'bandpass', 500, 300, .5); tone(110, t, .9, 'sine', .12, 70); },
+  cheers: t => { [2637, 3520].forEach((f, i) => { tone(f, t + i * .02, .5, 'triangle', .3); tone(f * 1.5, t + i * .02, .3, 'sine', .08); }); hiss(t + .05, .7, .25, 'highpass', 5000); [0, .08, .17, .27].forEach(d => hiss(t + .2 + d, .05, .3, 'highpass', 3500)); tone(392, t + .35, .35, 'triangle', .12); tone(523, t + .45, .4, 'triangle', .12); },
+  sob: t => { [[311, 294, 0], [294, 277, .38], [277, 262, .76], [262, 185, 1.14]].forEach(([a, b, d], i) => { tone(a, t + d, i === 3 ? .8 : .34, 'sawtooth', .07, b); tone(a / 2, t + d, i === 3 ? .8 : .34, 'triangle', .22, b / 2); }); },
   snow: t => [1568, 1976, 2349, 1976].forEach((f, i) => tone(f, t + i * .14, .7, 'sine', .1)),
 };
 export const SOUND_IDS = Object.keys(SND);

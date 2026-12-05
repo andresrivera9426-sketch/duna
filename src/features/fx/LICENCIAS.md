@@ -7,8 +7,16 @@ personajes, ilustraciones, efectos de sonido, bancos de audio ni librerías de t
 |---|---|---|---|
 | 44 stickers animados (6 packs) | `packs.js` | Dibujos SVG y animaciones CSS escritos a mano para DUNA (fauna y flora de Colombia/Amazonia, frutas, cosmos, neón, criaturas surreales, salsa). Los animales y frutas son interpretaciones propias de especies reales (no personajes de nadie). | Propiedad de DUNA (uso exclusivo en la app) |
 | 13 efectos de pantalla | `engine.js` | Motor de partículas en canvas escrito para DUNA, sin librerías | Propiedad de DUNA |
-| Sonidos de los 13 efectos | `sound.js` | **Sintetizados en el teléfono** con la API Web Audio (osciladores y ruido); no hay archivos de audio ni muestras grabadas | Propiedad de DUNA (no hay material de terceros que licenciar) |
+| Sonidos de los efectos (13 originales + 3 de v119) | `sound.js` | **Sintetizados en el teléfono** con la API Web Audio (osciladores y ruido); no hay archivos de audio ni muestras grabadas | Propiedad de DUNA (no hay material de terceros que licenciar) |
 | Vibración | `prefs.js` (`vib`) | Patrones numéricos propios con `navigator.vibrate` | Propiedad de DUNA |
 
 Tipografía: se usa la del sistema (`system-ui`); los emojis de respaldo son los del sistema del teléfono (no se incluyen ni redistribuyen).
 No se usa ningún recurso CC0/CC-BY, por eso no hay atribuciones pendientes. Si en el futuro se añade un recurso externo, debe registrarse aquí con su licencia y enlace.
+
+## v119 · stickers +18 y 3 efectos nuevos
+| Recurso | Archivo | Origen | Licencia |
+|---|---|---|---|
+| 57 stickers +18 (6 packs `x-…`) | `packs18.js` (+ `packs.js` para el fondo y estilos) | Dibujos SVG/CSS originales hechos en DUNA: personajes de caricatura propios, sin personas reales, famosos, marcas ni imágenes/personajes de memes de terceros (solo se recrea la situación) | Propiedad de DUNA |
+| Efectos Humo, Brindis y Llanto dramático | `engine.js` | Partículas dibujadas en canvas, código propio | Propiedad de DUNA |
+| Sonidos de esos 3 efectos (16 en total) | `sound.js` | Sintetizados con Web Audio, sin archivos | Propiedad de DUNA |
+Los packs +18 solo se muestran tras una declaración de mayoría de edad (no verificable) y el interruptor «Mostrar stickers +18».
