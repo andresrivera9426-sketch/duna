@@ -40,7 +40,7 @@ ok(sent.kind === 'text' && sent.body === '🍺' && sent.meta?.stk === 'x-unay' &
 await sleep(2500); const ph = await pb.$$eval('#msgs .stk18-ph', e => e.length); L = await fxlog(pb);
 ok(ph >= 1 && !(await pb.$('#msgs img.pk[data-stk="x-unay"]')) && !L.some(x => x.from === 'recv' && x.id === 'cheers'), 'B (no confirmó): ve «Sticker +18 · toca para ver», sin arte y SIN efecto (' + ph + ' marcador)'); await pb.screenshot({ path: OUT + '/recibe-sin-confirmar.png' });
 // 5) B confirma desde el marcador
-await pb.click('#msgs .stk18-ph'); await sleep(500); await pb.screenshot({ path: OUT + '/recibe-confirmar.png' }); await clickBtn(pb, /Sí, soy mayor/); await sleep(1500);
+await (await pb.$$('#msgs .stk18-ph')).at(-1).click(); await sleep(500); await pb.screenshot({ path: OUT + '/recibe-confirmar.png' }); await clickBtn(pb, /Sí, soy mayor/); await sleep(1500);
 ok(await pb.$('#msgs img.pk[data-stk="x-unay"]') != null && (await prefs(pb)).age18 === true, 'B toca el marcador → confirma edad → el sticker aparece animado');
 // 6) A manda humo; B ya confirmado lo recibe con efecto
 if (!(await pa.$eval('#pk-wrap', e => e.offsetParent != null).catch(() => false))) { await pa.evaluate(() => document.querySelectorAll('.sheet-wrap').forEach(x => x.remove())); await pa.click('.emoji-btn'); await pa.click('.ep-tabs button[data-t="sticker"]'); await pa.waitForSelector('#pk-wrap .pk-s'); } await pa.click('.pk-chips button[data-pk="x-humo"]'); await sleep(300); await pa.click('.pk-s[data-stk="x-pucho"]'); await sleep(4200);

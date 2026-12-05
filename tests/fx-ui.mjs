@@ -21,7 +21,7 @@ await pa.evaluate(() => document.querySelector('.tabs .tab:last-child')?.click()
 if (!(await pa.$('.info-row'))) { await pa.evaluate(() => document.querySelector('.side-head [aria-label="Menú"]')?.click()); await sleep(300); await pa.evaluate(() => [...document.querySelectorAll('button,[role=menuitem]')].find(x => /^Ajustes/.test(x.innerText.trim()))?.click()); await sleep(600); }
 await pa.evaluate(() => [...document.querySelectorAll('.info-row')].find(b => /Efectos y stickers/.test(b.textContent)).click()); await pa.waitForSelector('#fx-on', { timeout: 8000 }); await sleep(300);
 const defs = await pa.evaluate(() => ['fx-on', 'fx-auto', 'fx-snd', 'fx-vib', 'fx-anim'].map(i => document.getElementById(i).checked)); const vol = await pa.$eval('#fx-vol', e => +e.value);
-ok(defs.every(Boolean) && vol <= 40 && await pa.$('#fx-reduce') != null, `Ajustes › Efectos y stickers: efectos, automáticos, sonido, vibración y stickers animados activos; volumen ${vol}% (bajo); «reducir movimiento» presente`);
+ok(defs.every(Boolean) && vol >= 55 && await pa.$('#fx-reduce') != null, `Ajustes › Efectos y stickers: efectos, automáticos, sonido, vibración y stickers animados activos; volumen ${vol}% (v120: más fuerte); «reducir movimiento» presente`);
 const nTest = await pa.$$eval('.fxs-test .fxp-it', e => e.length); ok(nTest === 16, `16 efectos para probar en Ajustes (${nTest})`);
 await pa.screenshot({ path: OUT + '/ajustes-efectos.png' });
 await pa.click('.fxs-test .fxp-it[data-fx="confetti"]'); await sleep(500);
