@@ -11,6 +11,9 @@ import { QUICK_REPLIES, scheduleSheet } from './extras.js';
 import { iaMention, iaAvatar } from '../ia/ia-lite.js';
 import { pdfPages } from '../../shared/doctype.js';
 import { on } from '../../services/state.js';
+import { fxPrefs, autoFx, FX_BY_ID } from '../fx/prefs.js';
+import { playFx } from '../fx/trigger.js';
+const fxOn = () => fxPrefs().on !== false;
 const _pred = () => import('../ia/predict.js');
 let predRefresh = null;
 on('msgs', id => { if (id === S.current) predRefresh?.(); });
@@ -53,7 +56,7 @@ export function composer(c) {
     if (e.key === 'ArrowUp' && !ta.value) { const last = [...(S.msgs.get(c.id) || [])].reverse().find(m => m.sender_id === S.user.id && m.kind === 'text' && !m.deleted_for_all && Date.now() - new Date(m.created_at) < 15 * 60e3); if (last) { e.preventDefault(); setEdit(last); } }
   });
   ta.addEventListener('paste', e => { const files = [...(e.clipboardData?.files || [])]; if (files.length) { e.preventDefault(); attachFiles(files, null, 'portapapeles'); } });
-  const submit = async () => {
+  const submit = async (chosenFx) => {
     const text = ta.value.trim();
     if (!text) return;
     if (editing) {
@@ -69,7 +72,11 @@ export function composer(c) {
     }
     const r = reply; clearExtra(); ta.value = ''; ta.style.height = 'auto'; updateBtn(); saveDraft(c.id, '');
     _pred().then(P => { P.learn(text); predRefresh?.(); });
-    const meta = r ? { rq: { sender_id: r.sender_id, kind: r.kind, body: (r.body || '').slice(0, 200) } } : null;
+    // Efecto de pantalla: elegido con «Enviar con efecto» o automático por palabra/emoji; viaja dentro del mensaje (cifrado en chats directos)
+    const fx = typeof chosenFx === 'string' && FX_BY_ID[chosenFx] ? chosenFx : (fxOn() && fxPrefs().auto ? autoFx(text) : null);
+    if (fx) playFx(fx, { from: 'send' });
+    let meta = r ? { rq: { sender_id: r.sender_id, kind: r.kind, body: (r.body || '').slice(0, 200) } } : null;
+    if (fx) meta = { ...(meta || {}), fx };
     const lp = await linkPreview(text);
     const wantIA = iaMention(text) && await iaConsent();
     if (iaMention(text) && !wantIA) toast('IA DUNA no responderá: primero acepta el uso de IA DUNA.', 5000);
@@ -82,7 +89,8 @@ export function composer(c) {
   sendB.addEventListener('pointerdown', e => { if (document.activeElement === ta) e.preventDefault(); });
   sendB.addEventListener('mousedown', e => { if (document.activeElement === ta) e.preventDefault(); });
   sendB.addEventListener('click', e => { e.preventDefault(); const keep = document.activeElement === ta; if (ta.value.trim() || editing) { submit(); if (keep) ta.focus({ preventScroll: true }); } else startVoice(c, wrap); });
-  const schedMenu = e => { e.preventDefault(); if (editing) return; menu([{ icon: 'calendar', label: 'Programar mensaje', action: () => scheduleSheet(c, ta.value.trim(), reply) }], sendB); };
+  const fxMenu = () => import('../fx/picker.js').then(m => m.fxPicker({ preview: id => playFx(id, { from: 'preview' }), onSend: id => { if (ta.value.trim()) { submit(id); } } }));
+  const schedMenu = e => { e.preventDefault(); if (editing) return; const has = !!ta.value.trim(); menu([has ? { icon: 'sparkle', label: 'Enviar con efecto…', action: fxMenu } : null, { icon: 'calendar', label: 'Programar mensaje', action: () => scheduleSheet(c, ta.value.trim(), reply) }].filter(Boolean), sendB); };
   sendB.addEventListener('contextmenu', schedMenu);
   let lpT; sendB.addEventListener('touchstart', e => { if (!ta.value.trim()) return; lpT = setTimeout(() => schedMenu(e), 550); }, { passive: true });
   ['touchend', 'touchmove'].forEach(ev => sendB.addEventListener(ev, () => clearTimeout(lpT), { passive: true }));
@@ -202,7 +210,12 @@ function drawPanel(panel, c) {
           for (const u of P.myStickers()) mine.append(h('button', { class: 'my-s', title: 'Enviar (mantén presionado para quitar)', onclick: () => { panel.hidden = true; P.sendSticker(c.id, u, reply?.id).catch(e => toast(e.message)); clearExtra(); },
             oncontextmenu: e => { e.preventDefault(); if (confirm('¿Quitar este sticker de «Mis stickers»?')) { P.removeSticker(u); fill(); } } }, h('img', { src: u, alt: 'Mi sticker' })));
         }; fill(); });
-      body.append(h('h4', null, 'Mis stickers'), mine, h('h4', null, 'DUNA'), h('div', { class: 'sg' }, Object.entries(STICKERS).map(([id, s]) => h('button', { title: s.label, onclick: () => { panel.hidden = true; sendMessage(c.id, { kind: 'sticker', meta: { id, label: s.label }, reply_to: reply?.id }).catch(e => toast(e.message)); clearExtra(); } }, h('img', { src: stickerUrl(id), alt: s.label })))));
+      body.append(h('h4', null, 'Mis stickers'), mine, h('h4', null, 'DUNA'), h('div', { class: 'sg' }, Object.entries(STICKERS).map(([id, s]) => h('button', { title: s.label, onclick: () => { panel.hidden = true; import('../fx/packs.js').then(Pk => { const fx = fxOn() ? Pk.LEGACY_FX[id] : null; if (fx) playFx(fx, { from: 'send' }); sendMessage(c.id, { kind: 'sticker', meta: fx ? { id, label: s.label, fx } : { id, label: s.label }, reply_to: reply?.id }).catch(e => toast(e.message)); clearExtra(); }); } }, h('img', { src: stickerUrl(id), alt: s.label })))));
+      const pkSlot = h('div', { id: 'pk-slot' }); body.prepend(pkSlot);
+      import('../fx/stickerpanel.js').then(PP => {
+        const send = (st, fxId) => { panel.hidden = true; const fx = fxOn() ? (fxId || st.fx) : null; if (fx) playFx(fx, { from: 'send' }); sendMessage(c.id, { kind: 'text', body: st.e, meta: fx ? { stk: st.id, fx } : { stk: st.id }, reply_to: reply?.id }).catch(e => toast(e.message)); clearExtra(); };
+        pkSlot.append(PP.packPanel({ onSend: st => send(st), onPick: st => import('../fx/picker.js').then(m => m.fxPicker({ title: st.label + ' · efecto', current: st.fx, preview: id => playFx(id, { from: 'preview' }), onSend: id => send(st, id) })) }));
+      });
     } else {
       const q = h('input', { type: 'search', class: 'gif-q', placeholder: 'Buscar GIF (hola, jaja, gracias, cumple…)', 'aria-label': 'Buscar GIF' });
       const grid = h('div', { class: 'gg', id: 'gif-grid' });

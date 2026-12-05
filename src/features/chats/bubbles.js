@@ -4,6 +4,9 @@ import { h, icon, richText, onlyEmoji, fmtTime, fmtDur, fmtSize, toast, esc, dow
 import { S, nameOf, findMsg, previewText, systemText, emit, loadProfiles, isE2E, encryptFor } from '../../services/state.js';
 import { mediaUrl, mediaBlob } from '../../services/media.js';
 import { stickerUrl } from '../../shared/stickers.js';
+import { fxWatch } from '../fx/trigger.js';
+import { packSticker } from '../fx/stkimg.js';
+import { emojiAnim } from '../fx/prefs.js';
 import { gifUrl } from '../../shared/gifs.js';
 import { avatar, ticks } from '../../shared/people.js';
 import { iaBody } from '../ia/ia-lite.js';
@@ -253,8 +256,11 @@ export function bubble(m, { group, first, onAction, scrollTo }) {
     case 'sticker': content.push(h('img', { class: 'sticker', src: stickerUrl(m.meta?.id), alt: m.meta?.label || 'Sticker', width: 140, height: 140 })); cls = ' sticker-b'; break;
   }
   if (m.meta?.lp && !m.deleted_for_all) content.push(linkPreview(m.meta.lp));
-  const emojiOnly = m.kind === 'text' && !ai && onlyEmoji(m.body);
-  if (body && !m.deleted_for_all && m.kind !== 'poll') content.push(h('div', { class: 'txt' + (emojiOnly ? ' big' : ''), html: richText(body, mentionMap(m.chat_id)) }));
+  // Sticker animado de un pack (viaja como texto con el emoji de respaldo: un cliente viejo lo ve como emoji normal)
+  const pk = m.kind === 'text' && !ai && !m.deleted_for_all && !m._err && typeof m.meta?.stk === 'string' ? m.meta.stk : null;
+  if (pk) { content.push(packSticker(pk, m.body)); cls = ' sticker-b pk-b'; }
+  const emojiOnly = !pk && m.kind === 'text' && !ai && onlyEmoji(m.body);
+  if (body && !pk && !m.deleted_for_all && m.kind !== 'poll') content.push(h('div', { class: 'txt' + (emojiOnly ? ' big aemo' : ''), dataset: emojiOnly ? { ea: emojiAnim(m.body) } : undefined, html: richText(body, mentionMap(m.chat_id)) }));
   const orig = mine && !m.deleted_for_all && m.kind !== 'poll' ? getOrig(m.id) : null;
   if (orig && fixOpen.has(m.id)) content.push(h('div', { class: 'fix-block' }, h('small', null, '✨ Corregido por IA DUNA · tu original'), h('div', { class: 'txt' }, orig),
     h('button', { class: 'fix-undo', onclick: e => { e.stopPropagation(); restoreOrig(m, orig); } }, 'Restaurar original')));
@@ -280,6 +286,7 @@ export function bubble(m, { group, first, onAction, scrollTo }) {
   b.addEventListener('touchstart', e => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; dx = 0; lp = setTimeout(() => { navigator.vibrate?.(12); onAction(m, b); }, 480); }, { passive: true });
   b.addEventListener('touchmove', e => { dx = e.touches[0].clientX - sx; if (Math.abs(dx) > 8 || Math.abs(e.touches[0].clientY - sy) > 8) clearTimeout(lp); if (dx > 0 && dx < 90) b.style.transform = `translateX(${dx}px)`; }, { passive: true });
   b.addEventListener('touchend', () => { clearTimeout(lp); b.style.transform = ''; if (dx > 60) onAction(m, b, 'reply'); });
+  if (m.meta?.fx) fxWatch(row, m);
   return row;
 }
 function reactionPills(m, reacts, onAction) {

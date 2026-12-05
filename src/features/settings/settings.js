@@ -24,6 +24,7 @@ export function openSettings(section) {
       row('lock', 'Privacidad', 'Últ. vez, foto, confirmaciones, bloqueados', privacySheet),
       row('chat', 'Chats', 'Tema, color, fondo, letra, copia', chatsSheet),
       row('sparkle', 'IA DUNA', 'Voz, texto predictivo, recordatorios y privacidad', () => import('./iaset.js').then(m => m.iaSettings())),
+      row('sparkle', 'Efectos y stickers', 'Efectos de pantalla, sonidos, vibración y reducir movimiento', () => import('./fxset.js').then(m => m.fxSheet())),
       row('play', 'YouTube Premium', 'Ver videos de YouTube sin anuncios con tu Premium', () => import('./ytset.js').then(m => m.ytSheet())),
       row('bell', 'Notificaciones', 'Mensajes, sonidos, llamadas', notifSheet),
       row('save', 'Almacenamiento', 'Uso y limpieza', storageSheet),

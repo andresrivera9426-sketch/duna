@@ -1,0 +1,14 @@
+# Licencias · stickers, efectos y sonidos (v117)
+
+Todo el material de esta carpeta es **original de DUNA**, escrito para este proyecto. No se copió, trazó ni derivó de paquetes de stickers,
+personajes, ilustraciones, efectos de sonido, bancos de audio ni librerías de terceros.
+
+| Parte | Archivo | Origen | Licencia |
+|---|---|---|---|
+| 44 stickers animados (6 packs) | `packs.js` | Dibujos SVG y animaciones CSS escritos a mano para DUNA (fauna y flora de Colombia/Amazonia, frutas, cosmos, neón, criaturas surreales, salsa). Los animales y frutas son interpretaciones propias de especies reales (no personajes de nadie). | Propiedad de DUNA (uso exclusivo en la app) |
+| 13 efectos de pantalla | `engine.js` | Motor de partículas en canvas escrito para DUNA, sin librerías | Propiedad de DUNA |
+| Sonidos de los 13 efectos | `sound.js` | **Sintetizados en el teléfono** con la API Web Audio (osciladores y ruido); no hay archivos de audio ni muestras grabadas | Propiedad de DUNA (no hay material de terceros que licenciar) |
+| Vibración | `prefs.js` (`vib`) | Patrones numéricos propios con `navigator.vibrate` | Propiedad de DUNA |
+
+Tipografía: se usa la del sistema (`system-ui`); los emojis de respaldo son los del sistema del teléfono (no se incluyen ni redistribuyen).
+No se usa ningún recurso CC0/CC-BY, por eso no hay atribuciones pendientes. Si en el futuro se añade un recurso externo, debe registrarse aquí con su licencia y enlace.
