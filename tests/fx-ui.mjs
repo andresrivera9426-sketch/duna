@@ -22,7 +22,7 @@ if (!(await pa.$('.info-row'))) { await pa.evaluate(() => document.querySelector
 await pa.evaluate(() => [...document.querySelectorAll('.info-row')].find(b => /Efectos y stickers/.test(b.textContent)).click()); await pa.waitForSelector('#fx-on', { timeout: 8000 }); await sleep(300);
 const defs = await pa.evaluate(() => ['fx-on', 'fx-auto', 'fx-snd', 'fx-vib', 'fx-anim'].map(i => document.getElementById(i).checked)); const vol = await pa.$eval('#fx-vol', e => +e.value);
 ok(defs.every(Boolean) && vol <= 40 && await pa.$('#fx-reduce') != null, `Ajustes › Efectos y stickers: efectos, automáticos, sonido, vibración y stickers animados activos; volumen ${vol}% (bajo); «reducir movimiento» presente`);
-const nTest = await pa.$$eval('.fxs-test .fxp-it', e => e.length); ok(nTest === 13, `13 efectos para probar en Ajustes (${nTest})`);
+const nTest = await pa.$$eval('.fxs-test .fxp-it', e => e.length); ok(nTest === 16, `16 efectos para probar en Ajustes (${nTest})`);
 await pa.screenshot({ path: OUT + '/ajustes-efectos.png' });
 await pa.click('.fxs-test .fxp-it[data-fx="confetti"]'); await sleep(500);
 let L = await fxlog(pa); ok(L.at(-1)?.id === 'confetti' && L.at(-1).from === 'preview' && L.at(-1).canvas === true, 'Probar «Confeti» dibuja el efecto (canvas) · ' + JSON.stringify(L.at(-1)));
@@ -39,7 +39,7 @@ await pa.evaluate(id => { location.hash = '#/c/' + id; }, direct); await pa.wait
 await pb.evaluate(id => { location.hash = '#/c/' + id; }, direct); await pb.waitForSelector('#msg-input'); await sleep(1500);
 const head0 = await pa.evaluate(() => { const r = document.querySelector('.conv-head').getBoundingClientRect(); const m = document.querySelector('#msgs').getBoundingClientRect(); return [r.top, r.height, m.left, m.width]; });
 await pa.click('.emoji-btn'); await pa.click('.ep-tabs button[data-t="sticker"]'); await pa.waitForSelector('#pk-wrap .pk-s', { timeout: 8000 }); await sleep(800);
-const packs = await pa.$$eval('.pk-chips button', b => b.map(x => x.dataset.pk)); ok(packs.length >= 5, 'Packs en el panel: ' + packs.join(', '));
+const packs = await pa.$$eval('.pk-chips button[data-pk]', b => b.map(x => x.dataset.pk)); ok(packs.length >= 5, 'Packs en el panel: ' + packs.join(', '));
 let total = 0, bad = 0; for (const pk of packs) { await pa.click(`.pk-chips button[data-pk="${pk}"]`); await sleep(350); const r = await pa.$$eval('#pk-grid img', i => ({ n: i.length, bad: i.filter(x => !x.complete || !x.naturalWidth).length })); total += r.n; bad += r.bad; if (pk === 'selva') await pa.screenshot({ path: OUT + '/panel-selva.png' }); if (pk === 'neon') await pa.screenshot({ path: OUT + '/panel-neon.png' }); if (pk === 'frutas') await pa.screenshot({ path: OUT + '/panel-frutas.png' }); }
 ok(total >= 40 && bad === 0, `${total} stickers en ${packs.length} packs, todos se dibujan (${bad} fallidos)`);
 await pa.click('.pk-chips button[data-pk="selva"]'); await sleep(300);
@@ -66,7 +66,7 @@ L = (await fxlog(pa)).filter(x => x.from === 'recv'); ok(L.length === nA + 1 && 
 await pa.click('#msg-input'); await pa.type('#msg-input', 'Hola con rayo'); await pa.evaluate(() => document.querySelector('#send-btn').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 300, clientY: 700 }))); await sleep(400);
 const hasItem = await pa.evaluate(() => [...document.querySelectorAll('.ctx button, .ctx [role=menuitem], .ctx *')].some(x => /Enviar con efecto/.test(x.textContent)));
 ok(hasItem, 'Mantener presionado Enviar muestra «Enviar con efecto…»'); await pa.evaluate(() => [...document.querySelectorAll('.ctx button, .ctx [role=menuitem]')].find(x => /Enviar con efecto/.test(x.textContent)).click());
-await pa.waitForSelector('#fxp-grid .fxp-it', { timeout: 5000 }); const nfx = await pa.$$eval('#fxp-grid .fxp-it', e => e.length); ok(nfx === 13, 'El selector muestra los 13 efectos con su emoji'); await pa.screenshot({ path: OUT + '/selector-efecto.png' });
+await pa.waitForSelector('#fxp-grid .fxp-it', { timeout: 5000 }); const nfx = await pa.$$eval('#fxp-grid .fxp-it', e => e.length); ok(nfx === 16, 'El selector muestra los 16 efectos con su emoji'); await pa.screenshot({ path: OUT + '/selector-efecto.png' });
 await pa.click('#fxp-grid .fxp-it[data-fx="lightning"]'); await sleep(500); ok((await fxlog(pa)).at(-1).id === 'lightning', 'Tocar un efecto lo previsualiza'); await sleep(1500);
 await pa.click('#fxp-send'); await sleep(2500);
 const lm = await pa.evaluate(() => { const l = [...window.__duna.S.msgs.get(window.__duna.S.current)].pop(); return { body: l.body, fx: l.meta?.fx, shake: document.querySelector('#conv').classList.contains('fx-shake'), tr: getComputedStyle(document.querySelector('#conv')).transform }; });
