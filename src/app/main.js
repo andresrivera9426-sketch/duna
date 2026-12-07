@@ -13,17 +13,19 @@ const rerenderChat = (...a) => chatM?.rerenderChat(...a);
 const cleanupMine = (...a) => chatMod().then(m => m.cleanupMine(...a));
 import { NAV, MODULES, registerNav, registerModule, moduleOf, navOf } from './sections.js';
 import { IA_ID, iaAvatar, iaRowPreview, iaInitPreview } from '../features/ia/ia-lite.js';
+import { MATI_ID, matiAvatar, matiRowPreview, matiLast, matiBackground } from '../features/mati/mati-lite.js';
 import { avatar, chatAvatar, ticks, beep } from '../shared/people.js';
 export { avatar, chatAvatar, ticks, beep };
 // Carga diferida: cada sección/mini-app se descarga solo cuando se usa (code splitting)
 const lazy = (load, name) => (...a) => load().then(m => m[name](...a));
 const L = { newchat: () => import('../features/chats/newchat.js'), stories: () => import('../features/discover/stories.js'), communities: () => import('../features/discover/communities.js'),
-  calls: () => import('../features/calls/calls.js'), settings: () => import('../features/settings/settings.js'), ia: () => import('../features/ia/ia.js'), native: () => import('../services/native.js'), ota: () => import('../services/ota.js') };
+  calls: () => import('../features/calls/calls.js'), settings: () => import('../features/settings/settings.js'), ia: () => import('../features/ia/ia.js'), mati: () => import('../features/mati/mati.js'), native: () => import('../services/native.js'), ota: () => import('../services/ota.js') };
 const newChatSheet = lazy(L.newchat, 'newChatSheet'), newGroupSheet = lazy(L.newchat, 'newGroupSheet'), openInvite = lazy(L.newchat, 'openInvite'), openUserLink = lazy(L.newchat, 'openUserLink');
 const renderUpdates = lazy(L.stories, 'renderUpdates'), onStoryInsert = lazy(L.stories, 'onStoryInsert'), renderCommunities = lazy(L.communities, 'renderCommunities');
 const renderCalls = lazy(L.calls, 'renderCalls'), onCallEvent = lazy(L.calls, 'onCallEvent'), initCalls = lazy(L.calls, 'initCalls');
 export const openSettings = lazy(L.settings, 'openSettings'); const cleanupOrphans = lazy(L.settings, 'cleanupOrphans');
 export const openIA = lazy(L.ia, 'openIA');
+export const openMati = lazy(L.mati, 'openMati');
 // En la app nativa el puente de Capacitor existe antes de cargar el JS; en la web no se descarga nada nativo
 const isNative = () => !!window.Capacitor?.isNativePlatform?.();
 const nativeEarly = () => { if (!isNative()) return; document.documentElement.classList.add('native', 'native-' + window.Capacitor.getPlatform()); L.native().then(m => m.nativeEarly()); }, nativeStart = lazy(L.native, 'nativeStart'), syncChatKeys = lazy(L.native, 'syncChatKeys'),
@@ -145,7 +147,7 @@ function routine() { const go = () => import('../features/ia/routine.js').then(R
 // Saludo holograma de IA DUNA: al abrir DUNA y al volver tras ≥5 min fuera (ver features/ia/holograma.js)
 function holoGreet(wait = 600, kind = 'cold') { const hiddenMs = window.__holoHiddenAt ? Date.now() - window.__holoHiddenAt : 0; setTimeout(() => import('../features/ia/holograma.js').then(m => m.maybeGreet({ kind, hiddenMs })).catch(() => {}), wait); }
 function warmChat(e) {
-  const id = e.target.closest?.('.chat-row')?.dataset.chat; if (!id || id === IA_ID) return;
+  const id = e.target.closest?.('.chat-row')?.dataset.chat; if (!id || id === IA_ID || id === MATI_ID) return;
   chatMod().catch(() => {});
   if (S.msgs.has(id) && S.extrasAt?.get(id)) return;
   (S.warmP ||= new Map()); if (S.warmP.has(id)) return;
@@ -163,6 +165,7 @@ function quickActions() {
   return h('div', { class: 'quick', role: 'toolbar', 'aria-label': 'Accesos rápidos' },
     qa('plus', 'Nuevo chat', () => newChatSheet(), 'qa-main'),
     qa('sparkle', 'IA DUNA', () => openIA(), 'qa-ia'),
+    h('button', { class: 'qa qa-mati', onclick: () => openMati() }, h('span', { class: 'qa-ic', style: { background: 'linear-gradient(135deg,#FFE0EE,#EFE6FF)' } }, matiAvatar(30)), h('small', null, 'MATI')),
     qa('community', 'Grupo', () => newGroupSheet()),
     qa('camera', 'Estado', () => { setTab('updates'); setTimeout(() => $('#new-story')?.click(), 50); }),
     qa('call', 'Llamadas', () => setTab('calls')));
@@ -189,8 +192,13 @@ function renderList(listEl) {
     const e = listEl.querySelector('.list-empty'); if (e && !q) e.remove();
     listEl.insertBefore(iaRow(), pb && !q ? pb.nextSibling : listEl.querySelector('.chat-row'));
   }
+  // MATI (acompañante): fijada justo debajo de IA DUNA
+  if (!showArchived && (filter === 'all' || filter === 'fav') && (!q || 'mati acompañante compañía amigo'.includes(q) || matiRowPreview().toLowerCase().includes(q))) {
+    const e = listEl.querySelector('.list-empty'); if (e && !q) e.remove();
+    const after = listEl.querySelector('.ia-row'); listEl.insertBefore(matiRow(), after ? after.nextSibling : (pb && !q ? pb.nextSibling : listEl.querySelector('.chat-row')));
+  }
   // Secciones: "Fijados" (IA DUNA y los fijados) y "Recientes"
-  const ia = listEl.querySelector('.ia-row'), pinned = chats.filter(c => c.pinned_at), rest = chats.filter(c => !c.pinned_at);
+  const ia = listEl.querySelector('.ia-row') || listEl.querySelector('.mati-row'), pinned = chats.filter(c => c.pinned_at), rest = chats.filter(c => !c.pinned_at);
   const label = t => h('div', { class: 'sec-label', role: 'presentation' }, t);
   if (ia || pinned.length) { (ia ? listEl.insertBefore(label('Fijados'), ia) : listEl.append(label('Fijados'))); }
   for (const c of pinned) listEl.append(chatRow(c));
@@ -228,6 +236,16 @@ function iaRow() {
     h('div', { class: 'row-main' },
       h('div', { class: 'row-top' }, h('span', { class: 'title' }, 'IA DUNA', h('span', { class: 'ia-tag' }, 'IA')), h('span', { class: 'time' }, l ? fmtListTime(l.at) : '')),
       h('div', { class: 'row-bot' }, typing ? h('span', { class: 'typing-txt' }, typing) : h('span', { class: 'prev' }, iaRowPreview()), h('span', { class: 'flags' }, icon('pin', 15)))));
+}
+// Fila fija de MATI (acompañante con IA)
+function matiRow() {
+  const l = matiLast();
+  return h('div', { class: 'chat-row mati-row' + (S.current === MATI_ID ? ' active' : ''), role: 'listitem', tabindex: 0, dataset: { chat: MATI_ID },
+    onclick: () => openMati(), onkeydown: e => e.key === 'Enter' && openMati() },
+    matiAvatar(50),
+    h('div', { class: 'row-main' },
+      h('div', { class: 'row-top' }, h('span', { class: 'title' }, 'MATI', h('span', { class: 'ia-tag', style: { background: 'linear-gradient(135deg,#FF8FC6,#B07BFF)', color: '#fff' } }, 'IA')), h('span', { class: 'time' + (l?.unread ? ' hot' : '') }, l?.at ? fmtListTime(l.at) : '')),
+      h('div', { class: 'row-bot' }, h('span', { class: 'prev' }, matiRowPreview()), h('span', { class: 'flags' }, icon('pin', 15), l?.unread ? h('b', { class: 'count' }, '1') : null))));
 }
 function chatRow(c) {
   const m = c.last_message;
@@ -391,7 +409,7 @@ async function boot() {
     navigator.serviceWorker.register('sw.js').then(reg => { document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); }); setInterval(() => reg.update().catch(() => {}), 30 * 60e3); }).catch(() => {});
     // Si se publica una versión nueva con la app abierta, se recarga sola (si está oculta) o avisa
     navigator.serviceWorker.addEventListener('controllerchange', () => { if (!hadCtl) return; if (document.hidden) location.reload(); else toast(h('span', null, 'Hay una versión nueva de DUNA. ', h('button', { class: 'txt-btn', onclick: () => location.reload() }, 'Actualizar')), 15000); });
-    navigator.serviceWorker.addEventListener('message', async e => { if (e.data?.chat) { await openChat(e.data.chat); if (e.data.reply) setTimeout(() => document.getElementById('msg-input')?.focus(), 300); } });
+    navigator.serviceWorker.addEventListener('message', async e => { if (e.data?.chat === MATI_ID) return openMati(); if (e.data?.chat) { await openChat(e.data.chat); if (e.data.reply) setTimeout(() => document.getElementById('msg-input')?.focus(), 300); } });
   }
   const { data: { session } } = await sb.auth.getSession();
   if (!session) return showAuth();
@@ -445,9 +463,10 @@ async function start() {
   markDeliveredAll();
   iaInitPreview().catch(() => {});
   holoGreet(1600);
+  setTimeout(() => matiBackground().catch(() => {}), 7000); // MATI: check-in suave (máx. 2/día) y avisos del teléfono
   heartbeat(); setInterval(heartbeat, 30000);
   setInterval(() => { if (document.visibilityState === 'visible') refreshPresence(); }, 25000);
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') window.__holoHiddenAt = Date.now(); if (document.visibilityState === 'visible') { routine(); holoGreet(600, 'resume'); window.__holoHiddenAt = 0; heartbeat(); resync('visible'); import('../features/calls/calls.js').then(m => m.checkRinging()).catch(() => {}); } });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') window.__holoHiddenAt = Date.now(); if (document.visibilityState === 'visible') { routine(); holoGreet(600, 'resume'); setTimeout(() => matiBackground().catch(() => {}), 5000); window.__holoHiddenAt = 0; heartbeat(); resync('visible'); import('../features/calls/calls.js').then(m => m.checkRinging()).catch(() => {}); } });
   window.addEventListener('online', () => resync('online'));
   window.addEventListener('focus', () => { if (Date.now() - lastSync > 15000) resync('focus'); });
   window.addEventListener('pageshow', e => { if (e.persisted) resync('pageshow'); });
@@ -492,6 +511,7 @@ function route() {
   else if ((m = hsh.match(/^#\/vincular\/([A-Z2-9]{10})$/))) { history.replaceState(null, '', location.pathname); import('../features/auth/account.js').then(a => a.linkDeviceSheet(m[1])); }
   else if ((m = hsh.match(/^#\/u\/([a-z0-9_.]+)$/))) { history.replaceState(null, '', location.pathname); openUserLink(m[1]); }
   else if (hsh === '#/c/' + IA_ID && S.current !== IA_ID) openIA(true);
+  else if (hsh === '#/c/' + MATI_ID && S.current !== MATI_ID) openMati(true);
   else if ((m = hsh.match(/^#\/c\/([0-9a-f-]{36})$/)) && S.current !== m[1] && S.chats.has(m[1])) openChat(m[1], true);
 }
 export async function logout() {
