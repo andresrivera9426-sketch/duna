@@ -13,3 +13,4 @@ ios/App/App/GoogleService-Info.plist
 tools/.meta.json
 
 tests/fixtures/camara-*.mp4
+tests/audio/*.wav

@@ -10,6 +10,7 @@ import { kvGet, kvSet, kvDel } from '../../services/crypto.js';
 import { MATI_ID, matiAvatar, setMatiLast, matiLast } from './mati-lite.js';
 import { createAvatar } from './avatar.js';
 import { CSS } from './mati-style.js';
+import { matiStream, openCall, engineOf } from './llamada.js';
 export { MATI_ID };
 
 const ROLES = { compania: { label: 'Compañía', emoji: '💗', sub: 'tu compañía' }, amigo: { label: 'Amigo', emoji: '🤝', sub: 'tu amiga · tareas y recordatorios' } };
@@ -22,12 +23,6 @@ const fmtWhen = d => { const x = new Date(d), now = new Date(); const day = x.to
 function injectCSS() { if (!document.getElementById('mati-css')) document.head.append(h('style', { id: 'mati-css' }, CSS)); }
 
 // ===== Servidor =====
-async function callMati(body) {
-  if (navigator.onLine === false) throw new Error('Sin conexión a internet. Cuando vuelva la señal, aquí sigo.');
-  const { data, error } = await sb.functions.invoke('mati', { body: { me: S.me?.display_name || '', ...body } });
-  if (error) { let msg = 'Se me fue la señal un momento. ¿Me lo repites?'; try { const j = await error.context.json(); if (j?.error) msg = j.error; } catch {} throw new Error(msg); }
-  return data;
-}
 async function loadProfile() { const { data } = await sb.from('mati_profile').select('role,call_me,checkins').eq('user_id', S.user.id).maybeSingle(); return data; }
 async function saveProfile(patch) { const { error } = await sb.from('mati_profile').upsert({ user_id: S.user.id, ...patch, updated_at: new Date().toISOString() }, { onConflict: 'user_id' }); if (error) throw error; }
 export async function openTasks() { const { data } = await sb.from('mati_tasks').select('id,title,due_at,done_at,remind,notified_at').eq('user_id', S.user.id).order('done_at', { nullsFirst: true }).order('due_at', { nullsFirst: false }).limit(200); return data || []; }
@@ -70,7 +65,7 @@ export async function syncReminders(tasks) {
 let msgs = null, sending = false, role = 'compania', av = null, heroAv = null, voiceUnsub = null;
 async function loadMsgs() {
   if (!msgs) msgs = (await kvGet(ckey()).catch(() => null)) || [];
-  const { data, error } = await sb.from('mati_msgs').select('id,r,t,at,mood,kind,role').eq('user_id', S.user.id).order('id', { ascending: false }).limit(80);
+  const { data, error } = await sb.from('mati_msgs').select('id,r,t,at,mood,kind,role,src,voz').eq('user_id', S.user.id).order('id', { ascending: false }).limit(80);
   if (!error && data) { const extra = msgs.filter(x => x.local); msgs = data.reverse().concat(extra); kvSet(ckey(), msgs.filter(x => !x.local).slice(-80)).catch(() => {}); }
   return msgs;
 }
@@ -95,7 +90,8 @@ export async function openMati(fromRoute = false) {
   const head = h('header', { class: 'conv-head mati-head', id: 'conv-head' },
     h('button', { class: 'icon-btn back', 'aria-label': 'Volver', onclick: () => closeChat() }, icon('back')),
     h('button', { class: 'head-id', onclick: () => aboutMati() }, av.el, h('div', null, h('b', null, 'MATI'), sub)),
-    h('div', { class: 'acts' }, tasksB, btn('more', 'Más opciones', e => menu([
+    h('div', { class: 'acts' }, h('button', { class: 'icon-btn mati-call-btn', id: 'mati-call-btn', type: 'button', title: 'Hablar con MATI (en vivo)', 'aria-label': 'Hablar con MATI en vivo', onclick: () => startCall() }, icon('call')), tasksB, btn('more', 'Más opciones', e => menu([
+      { icon: 'call', label: 'Hablar con MATI (en vivo)', action: () => startCall() },
       { icon: 'star', label: 'Lo que MATI recuerda de ti', action: () => memorySheet() },
       { icon: 'settings', label: 'Ajustes de MATI', action: () => settingsSheet() },
       { icon: 'info', label: 'Sobre MATI', action: () => aboutMati() },
@@ -135,9 +131,10 @@ export async function openMati(fromRoute = false) {
     const speakB = !me && !x.err ? h('button', { class: 'ia-act', title: 'Escuchar', 'aria-label': 'Escuchar', onclick: e => { e.stopPropagation(); speak(x.t, e.currentTarget); } }, '🔊') : null;
     const b = h('div', { class: 'bubble first' + (me ? '' : ' ai mati-b') + (x.err ? ' ia-err' : '') + (x.kind === 'reminder' ? ' mati-rem' : '') },
       !me ? h('b', { class: 'sender mati-label' }, x.kind === 'reminder' ? '⏰ MATI' : x.kind === 'checkin' ? '🌙 MATI'.replace('🌙', new Date(x.at).getHours() < 12 ? '☀️' : '🌙') : 'MATI') : null,
-      h('div', { class: 'txt', html: richText(x.t) }),
+      h('div', { class: 'txt', html: richText((x.voz && me ? '🎙️ ' : '') + x.t) }),
       x.tasks?.length ? h('div', { class: 'mati-tasks' }, x.tasks.map(taskChip)) : null,
       x.kind === 'crisis' || x.crisis ? help() : null,
+      (x.src || x.sources)?.length ? h('div', { class: 'mati-src' }, h('span', null, 'Fuentes:'), (x.src || x.sources).map(z => h('a', { href: z.u, target: '_blank', rel: 'noopener' }, z.t))) : null,
       h('span', { class: 'meta' }, fmtTime(x.at), speakB));
     const act = e => { e.preventDefault?.(); menu([{ icon: 'copy', label: 'Copiar', action: () => copyText(x.t) }, !me && !x.err ? { icon: 'headphones', label: 'Escuchar', action: () => speak(x.t) } : null], e.clientX != null ? { x: e.clientX, y: e.clientY } : b); };
     b.addEventListener('contextmenu', act);
@@ -149,7 +146,8 @@ export async function openMati(fromRoute = false) {
     heroAv?.destroy(); heroAv = createAvatar(msgs.length ? 96 : 150, { mood: av.mood });
     return h('div', { class: 'mati-hero' + (msgs.length ? ' small' : '') }, heroAv.el,
       msgs.length ? null : h('div', null, h('h3', null, `Hola${S.me?.display_name ? ', ' + S.me.display_name.split(' ')[0] : ''}. Soy MATI`),
-        h('p', { class: 'muted' }, role === 'amigo' ? 'Estoy en modo Amigo: dime qué tienes pendiente y yo te lo recuerdo a tiempo.' : 'Estoy aquí para acompañarte. Cuéntame cómo va tu día; me acuerdo de lo que me cuentes.')));
+        h('p', { class: 'muted' }, role === 'amigo' ? 'Estoy en modo Amigo: dime qué tienes pendiente y yo te lo recuerdo a tiempo.' : 'Estoy aquí para acompañarte. Cuéntame cómo va tu día; me acuerdo de lo que me cuentes.'),
+        engineOf() ? h('button', { class: 'mati-call-cta', id: 'mati-call-cta', type: 'button', onclick: () => startCall() }, icon('call', 18), 'Hablar con MATI en vivo') : null));
   }
   function draw() {
     list.innerHTML = '';
@@ -161,7 +159,12 @@ export async function openMati(fromRoute = false) {
     drawQuick();
   }
   async function refreshTasks() { const t = await openTasks().catch(() => []); const n = t.filter(x => !x.done_at).length; taskBadge.hidden = !n; taskBadge.textContent = n; syncReminders(t); return t; }
-  (window.__duna ||= {}).mati = { av: () => av, hero: () => heroAv, role: () => role };
+  (window.__duna ||= {}).mati = { av: () => av, hero: () => heroAv, role: () => role, memory: () => memorySheet(), settings: () => settingsSheet() };
+  function startCall() {
+    stopVoice();
+    openCall({ role, setRole: k => setRole(k, false), onTurn: (text, d) => { if (d.tasks?.length) refreshTasks(); if (d.learned?.length || d.tema) toast('💗 MATI lo recordará', 1600); setMatiLast({ r: 'm', t: d.reply, at: d.at, mood: d.mood }); },
+      onEnd: () => { av.setMood(prefs().role === 'amigo' ? 'atenta' : 'tierna'); window.__matiRefresh?.(); } });
+  }
   window.__matiRefresh = async () => { if (S.current !== MATI_ID) return; await loadMsgs(); draw(); refreshTasks(); };
   async function submit(voice) {
     const text = (voice?.text ?? ta.value).trim(); if (!text || sending) return;
@@ -171,13 +174,19 @@ export async function openMati(fromRoute = false) {
     sending = true; sub.textContent = 'escribiendo…'; av.setThinking(true); heroAv?.setThinking(true); draw(); setMatiLast({ r: 'u', t: text, at: mine.at });
     let reply = null;
     try {
-      const r = await callMati({ mode: 'chat', text, role });
+      // en streaming: la burbuja de MATI se va llenando mientras escribe
+      let live = null, liveTxt = '';
+      const r = await matiStream({ mode: 'chat', text, role }, { onDelta: d => {
+        liveTxt += d;
+        if (!live) { sending = false; draw(); sending = true; document.getElementById('mati-typing')?.remove(); const row = bubbleOf({ r: 'm', t: '', at: new Date().toISOString() }, -1); row.id = 'mati-live'; list.append(row); live = row.querySelector('.txt'); }
+        live.innerHTML = richText(liveTxt); list.scrollTop = list.scrollHeight;
+      } });
       delete mine.local;
-      reply = { r: 'm', t: r.reply, at: r.at || new Date().toISOString(), mood: r.mood, kind: r.crisis ? 'crisis' : 'chat', tasks: r.tasks, crisis: r.crisis };
+      reply = { r: 'm', t: r.reply, at: r.at || new Date().toISOString(), mood: r.mood, kind: r.crisis ? 'crisis' : 'chat', tasks: r.tasks, crisis: r.crisis, src: r.sources };
       msgs.push(reply); av.setMood(r.mood); heroAv?.setMood(r.mood);
       if (r.role && r.role !== role) setRole(r.role, false);
       if (r.tasks?.length) refreshTasks();
-      if (r.learned?.length) toast('💗 MATI lo recordará', 1800);
+      if (r.learned?.length || r.tema) toast('💗 MATI lo recordará', 1800);
       setMatiLast({ r: 'm', t: r.reply, at: reply.at, mood: r.mood });
       kvSet(ckey(), msgs.filter(x => !x.local && !x.err).slice(-80)).catch(() => {});
     } catch (e) { msgs.push({ r: 'm', t: e.message, at: new Date().toISOString(), err: true }); }
@@ -276,33 +285,56 @@ async function tasksSheet() {
   }
   paint(); return s;
 }
-async function memorySheet() {
+const KINDS = { dato: '📌 Dato', gusto: '💛 Gusto', persona: '👤 Persona', meta: '🎯 Meta', fecha: '📅 Fecha', estilo: '💬 Cómo hablarte' };
+export async function memorySheet() {
+  injectCSS();
   const box = h('div', null, h('p', { class: 'muted' }, 'Cargando…'));
-  sheet('Lo que MATI recuerda', h('div', { class: 'form' }, h('p', { class: 'muted small' }, 'Esto lo guarda MATI en tu cuenta para acompañarte mejor. Solo tú lo ves. Toca 🗑️ para que lo olvide.'), box), { wide: true });
+  const inp = h('input', { type: 'text', placeholder: 'Algo que quieres que MATI sepa (ej. Vivo en Mocoa)', maxlength: 300, id: 'mati-new-mem' });
+  const kind = h('select', { 'aria-label': 'Tipo' }, Object.entries(KINDS).map(([k, l]) => h('option', { value: k }, l)));
+  const addB = h('button', { class: 'btn primary sm', type: 'button', id: 'mati-add-mem', onclick: async () => {
+    const t = inp.value.trim(); if (t.length < 3) return inp.focus();
+    const { error } = await sb.from('mati_memory').insert({ user_id: S.user.id, k: kind.value, t }); if (error) return toast('No se pudo guardar');
+    inp.value = ''; toast('💗 MATI lo recordará'); paint(); } }, 'Añadir');
+  sheet('Lo que MATI recuerda', h('div', { class: 'form' }, h('p', { class: 'muted small' }, 'Esto lo guarda MATI en tu cuenta (en cualquier dispositivo donde entres) para acompañarte mejor. Solo tú lo ves. Puedes añadir, corregir (✏️) u olvidar (🗑️).'),
+    h('div', { class: 'mati-add' }, inp, kind, addB), box), { wide: true });
+  const edit = async (title, value) => { const v = await prompt(title, { value, max: 300 }); return v === null ? null : v.trim(); };
   const paint = async () => {
-    const [{ data: mem }, { data: moods }, { data: prof }] = await Promise.all([sb.from('mati_memory').select('id,k,t,at').order('id', { ascending: false }).limit(200), sb.from('mati_mood').select('mood,at').order('id', { ascending: false }).limit(21), sb.from('mati_profile').select('summary').maybeSingle()]);
+    const [{ data: mem }, { data: moods }, { data: prof }, { data: topics }] = await Promise.all([sb.from('mati_memory').select('id,k,t,at').order('id', { ascending: false }).limit(200), sb.from('mati_mood').select('mood,at').order('id', { ascending: false }).limit(21), sb.from('mati_profile').select('summary').maybeSingle(), sb.from('mati_topics').select('id,t,follow_at,status,outcome,created_at').order('id', { ascending: false }).limit(60)]);
     box.innerHTML = '';
-    const IC = { dato: '📌', gusto: '💛', persona: '👤', meta: '🎯', fecha: '📅', estilo: '💬' };
-    if (prof?.summary) box.append(h('div', { class: 'mati-sum' }, h('b', null, 'Resumen de lo que han hablado'), h('p', null, prof.summary)));
+    if (prof?.summary) box.append(h('div', { class: 'mati-sum' }, h('b', null, 'Resumen de lo que han hablado '), btn('edit', 'Corregir el resumen', async () => { const v = await edit('Resumen que MATI usa para no perder el hilo', prof.summary); if (v === null) return; await sb.from('mati_profile').update({ summary: v, updated_at: new Date().toISOString() }).eq('user_id', S.user.id); paint(); }), h('p', null, prof.summary)));
     if (moods?.length) { const E = { feliz: '😊', tranquilo: '😌', tranquila: '😌', cansado: '🥱', cansada: '🥱', triste: '😢', estresado: '😣', estresada: '😣', ansioso: '😟', ansiosa: '😟', enojado: '😠', enojada: '😠', emocionado: '🤩', emocionada: '🤩', solo: '🫂', sola: '🫂' };
       box.append(h('div', { class: 'mati-moods' }, h('b', null, 'Tu ánimo reciente'), h('div', null, moods.slice().reverse().map(m => h('span', { class: 'mati-mood', title: m.mood + ' · ' + new Date(m.at).toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short' }) }, E[m.mood] || '•'))))); }
+    if (topics?.length) {
+      box.append(h('div', { class: 'sec-label' }, '🧵 Temas que MATI te está siguiendo'));
+      topics.forEach(t => box.append(h('div', { class: 'mati-topic ' + t.status, dataset: { id: t.id } },
+        h('div', { class: 'grow' }, h('span', null, (t.status === 'cerrado' ? '✅ ' : '🧵 ') + t.t), h('small', null, t.status === 'cerrado' ? (t.outcome || 'Cerrado') : 'Te pregunta cómo te fue' + (t.follow_at ? ' después del ' + fmtWhen(t.follow_at) : ' en unos días'))),
+        t.status === 'abierto' ? btn('check', 'Ya pasó, cerrar', async () => { await sb.from('mati_topics').update({ status: 'cerrado', updated_at: new Date().toISOString() }).eq('id', t.id); paint(); }) : null,
+        btn('trash', 'Olvidar', async () => { await sb.from('mati_topics').delete().eq('id', t.id); paint(); }))));
+    }
+    box.append(h('div', { class: 'sec-label' }, '💗 Lo que sabe de ti'));
     if (!mem?.length) box.append(h('p', { class: 'muted' }, 'Todavía no recuerda nada. Cuéntale de ti cuando quieras.'));
-    (mem || []).forEach(m => box.append(h('div', { class: 'mati-trow' }, h('span', null, IC[m.k] || '📌'), h('div', { class: 'grow' }, h('span', null, m.t)), btn('trash', 'Olvidar', async () => { await sb.from('mati_memory').delete().eq('id', m.id); paint(); }))));
+    (mem || []).forEach(m => box.append(h('div', { class: 'mati-trow', dataset: { id: m.id } }, h('span', null, (KINDS[m.k] || '📌').split(' ')[0]), h('div', { class: 'grow' }, h('span', null, m.t)),
+      btn('edit', 'Corregir', async () => { const v = await edit('Corrige este recuerdo', m.t); if (!v) return; await sb.from('mati_memory').update({ t: v }).eq('id', m.id); paint(); }),
+      btn('trash', 'Olvidar', async () => { await sb.from('mati_memory').delete().eq('id', m.id); paint(); }))));
   };
   paint();
 }
+/** Ajustes › MATI (desde los Ajustes de DUNA) */
+export function matiAjustes() { injectCSS(); settingsSheet(); }
 async function settingsSheet() {
   const p = prefs();
   const sw = (id, label, checked, on) => h('label', { class: 'switch' }, h('input', { type: 'checkbox', id, checked, onchange: e => on(e.target.checked) }), h('span', null, label));
   sheet('Ajustes de MATI', h('div', { class: 'form' },
     sw('mati-ci', 'Check-ins suaves: un saludo en la mañana y otro en la noche cuando abras DUNA (máximo 2 al día, sin notificaciones)', p.checkins !== false, v => { p.checkins = v; savePrefs(); saveProfile({ checkins: v }).catch(() => {}); }),
     sw('mati-voz', 'Responder siempre con voz (si le hablas con el micrófono, siempre te responde hablando)', !!p.autoVoz, v => { p.autoVoz = v; savePrefs(); }),
+    sw('mati-barge', 'Modo llamada: si hablas mientras MATI habla, ella se calla y te escucha (con audífonos funciona mejor; desactívalo si se interrumpe sola con el ruido)', p.barge !== false, v => { p.barge = v; savePrefs(); }),
+    h('button', { class: 'btn ghost', type: 'button', onclick: () => memorySheet() }, '🧠 Lo que MATI recuerda (ver y editar)'),
     h('button', { class: 'btn ghost', type: 'button', onclick: async () => { const v = await prompt('¿Cómo quieres que te diga MATI?', { value: p.callMe || '', placeholder: 'Tu nombre o apodo', max: 40 }); if (v === null) return; p.callMe = v.trim(); savePrefs(); await saveProfile({ call_me: v.trim() || null }).catch(() => {}); toast(v.trim() ? 'MATI te dirá ' + v.trim() + ' 💗' : 'Listo'); } }, '💬 Cómo quieres que te llame'),
     h('p', { class: 'muted small' }, 'La voz de MATI es la misma voz de DUNA (Ajustes › IA DUNA › Voz).')));
 }
 async function wipeAll() {
-  if (!(await confirmDialog('MATI olvidará todo: la conversación, lo que recuerda de ti, tu ánimo y tus tareas. No se puede deshacer.', 'Borrar todo', true))) return;
-  for (const t of ['mati_msgs', 'mati_memory', 'mati_mood', 'mati_tasks', 'mati_profile']) await sb.from(t).delete().eq('user_id', S.user.id);
+  if (!(await confirmDialog('MATI olvidará todo: la conversación, lo que recuerda de ti, los temas que te sigue, tu ánimo y tus tareas. No se puede deshacer.', 'Borrar todo', true))) return;
+  for (const t of ['mati_msgs', 'mati_memory', 'mati_mood', 'mati_tasks', 'mati_topics', 'mati_profile']) await sb.from(t).delete().eq('user_id', S.user.id);
   msgs = []; await kvDel(ckey()).catch(() => {}); try { localStorage.removeItem('duna-mati-last:' + S.user.id); } catch {} await syncReminders([]); emit('chats');
   toast('Listo. Empezamos de cero 💗'); if (S.current === MATI_ID) openMati(true);
 }

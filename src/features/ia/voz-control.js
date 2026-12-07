@@ -154,6 +154,16 @@ async function telefono(text, my, fin) {
   if (voices().length) go(); else { let done = false; const f = () => { if (done) return; done = true; go(); }; try { speechSynthesis.addEventListener('voiceschanged', f, { once: true }); } catch {} setTimeout(f, 700); }
 }
 
+/**
+ * Prepara (sin sonar) la voz natural de un texto que se va a decir enseguida, p. ej. la 2.ª parte de una respuesta en streaming
+ * mientras suena la 1.ª (modo llamada de MATI). Queda en la misma caché de este controlador: sigue habiendo un solo camino de voz.
+ */
+export async function precargar(text) {
+  const clean = limpiar(text); if (!clean || motor() !== 'neural') return false;
+  const key = vozPref() + '|' + clean; if (cache.has(key)) return true;
+  try { const { askIA } = await import('./ia.js'); const r = await askIA('tts', { text: clean, voice: vozPref() }, { timeout: 15000 }); if (r?.audio?.d) { cache.set(key, 'data:' + r.audio.m + ';base64,' + r.audio.d); if (cache.size > 12) cache.delete(cache.keys().next().value); return true; } } catch {}
+  return false;
+}
 /** Calla la voz cuando la persona escribe o habla en este campo (interrumpir al tomar el turno). */
 export function interrumpirAlEscribir(el) {
   if (!el || el._vozInt) return; el._vozInt = 1;
