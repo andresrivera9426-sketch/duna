@@ -87,3 +87,8 @@ bash tools/publish.sh "mensaje"   # build + zip + manifiesto + commit + push →
 - La web independiente comparte dominio con DUNA web: usa la misma sesión (`duna-auth`) y las mismas Notas (`duna-notas`).
 - CSS: `.rd-clima` en `web/discover.css`. Las hojas (consentimiento de IA, compartir) quedan por encima de la capa del clima.
 - Prueba: `DUNA_TEST_USER=… DUNA_TEST_PASS=… node tests/clima-extension.mjs http://localhost:8089/`.
+
+## MATI (acompañante, v121)
+- Cliente: `src/features/mati/` (mati-lite siempre cargado; mati, avatar y estilos diferidos). Ruta `#/c/mati`.
+- Servidor: Edge Function `mati` (chat, checkin y tick), con tablas `mati_*` protegidas por RLS y cron `duna-mati` para los recordatorios.
+- Voz: solo `features/ia/voz-control.js` (dueño `'mati'`). Detalle en `/workspace/duna-notes/mati/MATI.md`.
