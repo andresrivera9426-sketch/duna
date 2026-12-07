@@ -61,6 +61,7 @@ export async function enciclopedia(q: string, srcs: Src[]) {
   if (d?.AbstractText || d?.Answer) { srcs.push({ t: 'DuckDuckGo' + (d.AbstractSource ? ' · ' + d.AbstractSource : ''), u: d.AbstractURL || 'https://duckduckgo.com/?q=' + encodeURIComponent(q) }); return { resumen: clip(d.Answer || d.AbstractText, 1200), fuente: d.AbstractSource || 'DuckDuckGo' }; }
   return { error: 'No encontré información sobre eso' };
 }
+let trmCache: { dia: string; v: any } | null = null; // la TRM cambia una vez al día: se guarda mientras la función esté viva
 export async function moneda(de: string, a: string, cantidad: number, srcs: Src[]) {
   de = clip(de || 'USD', 3).toUpperCase(); a = clip(a || 'COP', 3).toUpperCase(); const n = cantidad > 0 ? cantidad : 1;
   const out: any = { de, a, cantidad: n };
@@ -68,7 +69,7 @@ export async function moneda(de: string, a: string, cantidad: number, srcs: Src[
   const usdcop = [de, a].includes('COP') && [de, a].includes('USD');
   // en paralelo: TRM oficial (si es dólar–peso, con tiempo corto) y la tasa de mercado de respaldo
   const [trm, mk] = await Promise.all([
-    usdcop ? get('https://www.datos.gov.co/resource/32sa-8pi3.json?$order=vigenciadesde%20DESC&$limit=3', 3500).then(t => JSON.parse(t).find((x: any) => String(x.vigenciadesde).slice(0, 10) <= hoy)).catch(() => null) : null,
+    usdcop ? (trmCache && trmCache.dia === hoy ? Promise.resolve(trmCache.v) : get('https://www.datos.gov.co/resource/32sa-8pi3.json?$order=vigenciadesde%20DESC&$limit=3', 3500).then(t => { const v = JSON.parse(t).find((x: any) => String(x.vigenciadesde).slice(0, 10) <= hoy); if (v) trmCache = { dia: hoy, v }; return v; }).catch(() => null)) : null,
     get(`https://open.er-api.com/v6/latest/${de}`, 4000).then(t => JSON.parse(t)).catch(() => null),
   ]);
   if (trm) { const v = +trm.valor; out.trm_oficial = { cop_por_usd: v, vigente_desde: trm.vigenciadesde?.slice(0, 10), resultado: de === 'USD' ? n * v : n / v }; srcs.push({ t: 'TRM oficial · Superfinanciera (datos.gov.co)', u: 'https://www.datos.gov.co/d/32sa-8pi3' }); return out; }

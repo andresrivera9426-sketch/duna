@@ -127,6 +127,19 @@ function replyStreamer() {
     return add;
   };
 }
+// Carrera con cobertura (pasos cortos: transcribir, revisar tareas, elegir herramienta): si el primer modelo no responde
+// en hedgeMs se lanza también el segundo y gana el primero que conteste; ninguno espera más de ms.
+async function genHedged(models: [string, number][], body: any, hedgeMs = 2500, ms = 12000): Promise<any> {
+  think(body);
+  const one = async (m: string) => { try { return await gen(m, body, ms); } catch (e) { if (minimal400(e, body)) return await gen(m, body, ms); throw e; } };
+  const [m0, m1] = models.map(x => x[0]);
+  return await new Promise((res, rej) => {
+    let left = 1, done = false, second = false;
+    const go = (m: string) => one(m).then(j => { if (!done) { done = true; res(j); } }, e => { console.warn('mati corto', m, e instanceof Upstream ? e.status : (e as Error)?.name); if (--left === 0 && !done) { if (!second && m1) launch(); else rej(e); } });
+    const launch = () => { if (second || done || !m1) return; second = true; left++; go(m1); };
+    go(m0); setTimeout(launch, hedgeMs);
+  });
+}
 async function genFallback(models: [string, number][], body: any) {
   let last: unknown = null; think(body);
   for (const [i, [m, ms]] of models.entries()) {
@@ -315,7 +328,7 @@ Devuelve JSON {tasks:[...]}, una entrada por cada tarea que pida. Cada entrada: 
 Si pide «recuérdame…», «anota…», «avísame…» o dice que tiene que hacer algo en un momento, eso es add. Si el mensaje no pide nada de tareas, tasks = [].
 Tareas abiertas:\n${open}` }] }, contents: [{ role: 'user', parts: [{ text: (recent ? `Contexto reciente:\n${recent}\n\n` : '') + `Último mensaje: ${q}` }] }],
     generationConfig: { maxOutputTokens: 600, temperature: 0, responseMimeType: 'application/json', responseSchema: { type: 'OBJECT', properties: { tasks: TASKS_SCHEMA }, required: ['tasks'] }, thinkingConfig: { thinkingLevel: 'low' } }, safetySettings: SAFETY };
-  try { return JSON.parse(textOf(await genFallback(models, body))).tasks || []; } catch { return []; }
+  try { return JSON.parse(textOf(await genHedged(models, body, 2500, 9000))).tasks || []; } catch { return []; }
 }
 
 // ===== Recordatorios vencidos (llamado por pg_cron con el secreto) =====
@@ -344,7 +357,7 @@ async function toolsStep(models: [string, number][], q: string, recent: string, 
     tools: [{ functionDeclarations: DECL }], toolConfig: { functionCallingConfig: { mode: 'AUTO' } },
     generationConfig: { temperature: 0, maxOutputTokens: 256, thinkingConfig: { thinkingLevel: 'minimal' } }, safetySettings: SAFETY };
   const fast = fastTools(q, mem.map((m: any) => m.t));
-  const calls = fast || ((await genFallback(models, body))?.candidates?.[0]?.content?.parts || []).filter((x: any) => x.functionCall).slice(0, 3).map((x: any) => x.functionCall);
+  const calls = fast || ((await genHedged(models, body, 2000, 8000))?.candidates?.[0]?.content?.parts || []).filter((x: any) => x.functionCall).slice(0, 3).map((x: any) => x.functionCall);
   const srcs: Src[] = [];
   const res = await Promise.all(calls.map(async (c: any) => ({ name: c.name, args: c.args, fast: !!fast, result: await runTool(c.name, c.args, srcs) })));
   return { res, srcs };
@@ -355,17 +368,8 @@ async function transcribe(models: [string, number][], audio: any) {
   if (!/^audio\/(webm|ogg|mp4|m4a|mpeg|mp3|wav|aac|x-m4a|3gpp)$/.test(m) || !d || d.length > 6_000_000) return '';
   const body = { contents: [{ role: 'user', parts: [{ inlineData: { mimeType: m, data: d } }, { text: 'Transcribe exactamente lo que dice la persona (español de Colombia), con puntuación. Devuelve solo el texto. Si no hay voz clara (solo ruido, música o silencio), devuelve exactamente: [silencio]' }] }],
     generationConfig: { temperature: 0, maxOutputTokens: 400, thinkingConfig: { thinkingLevel: 'minimal' } }, safetySettings: SAFETY };
-  think(body);
-  // Carrera con cobertura: si el primer modelo no ha transcrito en 3 s, se lanza el segundo; gana el primero que responda
-  const one = async (m: string) => { try { return await gen(m, body, 15000); } catch (e) { if (minimal400(e, body)) return await gen(m, body, 15000); throw e; } };
-  const clean = (j: any) => { const t = textOf(j).replace(/\s+/g, ' ').trim(); return /^\[?silencio\]?\.?$/i.test(t) ? '' : clip(t, 3000); };
-  const [m0, m1] = models.map(x => x[0]);
-  return await new Promise<string>((res, rej) => {
-    let left = 1, done = false, second = false;
-    const go = (m: string) => one(m).then(j => { if (!done) { done = true; res(clean(j)); } }, e => { console.warn('mati stt', m, e instanceof Upstream ? e.status : (e as Error)?.name); if (--left === 0 && !done) { if (!second && m1) launch(); else rej(e); } });
-    const launch = () => { if (second || done || !m1) return; second = true; left++; go(m1); };
-    go(m0); setTimeout(launch, 3000);
-  });
+  const t = textOf(await genHedged(models, body, 3000, 15000)).replace(/\s+/g, ' ').trim();
+  return /^\[?silencio\]?\.?$/i.test(t) ? '' : clip(t, 3000);
 }
 // ===== Temas: guardar, cerrar y marcar como preguntados =====
 async function applyTopics(uid: string, out: any, topics: any[], reply: string, q = '', nudged = 0) {
