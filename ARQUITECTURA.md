@@ -92,3 +92,4 @@ bash tools/publish.sh "mensaje"   # build + zip + manifiesto + commit + push →
 - Cliente: `src/features/mati/` (mati-lite siempre cargado; mati, avatar y estilos diferidos). Ruta `#/c/mati`.
 - Servidor: Edge Function `mati` (chat, checkin y tick), con tablas `mati_*` protegidas por RLS y cron `duna-mati` para los recordatorios.
 - Voz: solo `features/ia/voz-control.js` (dueño `'mati'`). Detalle en `/workspace/duna-notes/mati/MATI.md`.
+- v122 «en vivo»: `features/mati/llamada.js` (llamada manos libres, motores web/vad, barge-in, streaming SSE); Edge `mati` con `tools.ts` (clima, noticias, Wikipedia, moneda, hora con fuentes) y tabla `mati_topics` (temas con seguimiento, RLS).
