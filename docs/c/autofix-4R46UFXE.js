@@ -1,1 +1,0 @@
-import{a,b,c,d,e,f,g,h,i,j,k}from"./chunk-FGW3M7EO.js";import"./chunk-OV7Z3LX6.js";import"./chunk-CGOGBMS6.js";import"./chunk-77V2J4KH.js";import"./chunk-HOZMONJC.js";export{c as AUTOFIX_MS,h as autofix,a as autofixOn,k as delOrig,i as getOrig,d as localFix,g as prefetch,e as saneFix,b as setAutofix,j as setOrig,f as worthAI};
