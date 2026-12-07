@@ -17,7 +17,7 @@ export const player = { audio: new Audio(), id: null, rate: 1 };
 player.audio.addEventListener('timeupdate', () => updatePlayers());
 player.audio.addEventListener('ended', () => { const id = player.id; player.id = null; updatePlayers(); autoNext(id); });
 player.audio.addEventListener('pause', () => updatePlayers());
-player.audio.addEventListener('play', () => updatePlayers());
+player.audio.addEventListener('play', () => { updatePlayers(); import('../../shared/audiofocus.js').then(f => f.claim('nota', () => player.audio.pause())); }); // una nota de voz calla la voz de la IA (y viceversa)
 function updatePlayers() {
   document.querySelectorAll('.aplayer').forEach(el => {
     const on = el.dataset.mid === player.id;

@@ -14,6 +14,7 @@ function mount() {
   audio.addEventListener('playing', () => { st(cur?.sub || 'En vivo'); setIcon(true); bar.classList.remove('wait'); });
   audio.addEventListener('waiting', () => { st('Conectando…'); bar.classList.add('wait'); });
   audio.addEventListener('pause', () => setIcon(false));
+  audio.addEventListener('play', () => import('./audiofocus.js').then(f => f.claim('radio', () => { if (audio && !audio.paused) audio.pause(); }))); // la voz de la IA pausa la radio y la radio calla la voz
   audio.addEventListener('error', () => { if (!cur) return; st('No disponible ahora'); setIcon(false); bar.classList.remove('wait'); toast('Esta emisora no responde ahora. Prueba otra.'); });
   audio.addEventListener('ended', () => onEnd?.());
   // Un video que empieza a sonar dentro de DUNA pausa la radio

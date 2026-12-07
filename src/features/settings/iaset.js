@@ -5,7 +5,7 @@ const get = (k, d = true) => (S.prefs.ia?.[k] ?? d);
 const set = (k, v) => { S.prefs.ia = { ...(S.prefs.ia || {}), [k]: v }; savePrefs(); };
 const sw = (k, label, id, d = true) => h('label', { class: 'switch' }, h('input', { type: 'checkbox', id, checked: get(k, d) !== false, onchange: e => set(k, e.target.checked) }), h('span', null, label));
 export async function iaSettings() {
-  const V = await import('../ia/voz.js'); const P = await import('../ia/predict.js'); const R = await import('../ia/routine.js');
+  const V = await import('../ia/voz-control.js'); const P = await import('../ia/predict.js'); const R = await import('../ia/routine.js');
   const SAMPLE = '¡Hola! Soy IA DUNA. Cuéntame, ¿en qué te ayudo hoy?';
   const voz = V.vozPref();
   const vrow = (v) => h('div', { class: 'voz-row' },
@@ -17,8 +17,8 @@ export async function iaSettings() {
     h('h4', null, '🔊 Voz'),
     vrow('mujer'), vrow('hombre'),
     sw('autoVoz', 'Si le pregunto por voz, IA DUNA responde hablando (respuestas breves)', 'ia-autovoz'),
-    sw('vozNeural', 'Voz natural de IA DUNA (usa tu cupo de IA; sin cupo o sin conexión usa la voz del teléfono)', 'ia-neural'),
-    h('p', { class: 'fine' }, 'Siempre suena una sola voz: una lectura nueva, grabar una nota de voz, abrir un video o salir del chat detiene la anterior.'),
+    h('label', { class: 'switch' }, h('input', { type: 'checkbox', id: 'ia-neural', checked: get('vozNeural') !== false, onchange: e => { set('vozNeural', e.target.checked); V.reiniciarMotor(); V.stop(); } }), h('span', null, 'Voz natural de IA DUNA (usa tu cupo de IA; sin cupo o sin conexión usa la voz del teléfono)')),
+    h('p', { class: 'fine' }, 'Siempre suena una sola voz, y la misma durante toda la sesión: si la voz natural no está disponible, IA DUNA sigue con la voz del teléfono hasta que cierres la app (no cambia de voz entre respuestas). Se calla sola al escribirle, grabar una nota de voz, tocar una nota de voz, la radio o un video, y al salir del chat.'),
     h('h4', null, '✨ Saludo de IA DUNA'),
     sw('holo', 'Saludo holograma: IA DUNA te saluda cada vez que abres DUNA (con tu nombre y según sea mañana, tarde o noche)', 'ia-holo'),
     h('label', { class: 'switch' }, h('input', { type: 'checkbox', id: 'ia-holovoz', checked: get('holoVoz', false) === true, onchange: e => set('holoVoz', e.target.checked) }), h('span', null, 'Saludo con voz (usa la voz que elegiste; apagado por defecto)')),
@@ -32,6 +32,9 @@ export async function iaSettings() {
     sw('reminders', 'Detectar recordatorios en los chats ("mañana a las 3")', 'ia-reminders'),
     learned,
     h('button', { class: 'btn ghost', id: 'ia-forget', onclick: async () => { if (!(await confirmDialog('¿Borrar todo lo que IA DUNA aprendió en este teléfono (tu forma de escribir y tu rutina)?', 'Borrar', true))) return; P.forget(); R.forgetRoutine(); const rl = document.getElementById('ia-routine-line'); if (rl) rl.replaceWith(routineLine(R)); learned.textContent = 'Aprendido en este teléfono: nada todavía.'; toast('Listo: se borró lo aprendido'); } }, '🧹 Borrar lo aprendido'),
+    h('h4', null, '🧠 Lo que IA DUNA recuerda de ti'),
+    memLine(),
+    h('p', { class: 'fine' }, 'Para seguir el hilo, IA DUNA guarda en este teléfono un resumen corto de la conversación y unos pocos datos que tú le cuentas (por ejemplo, cómo quieres que te diga o tus gustos). Nunca guarda contraseñas, documentos ni cuentas. Se envían con cada pregunta para responderte, sin quedar en el servidor.'),
     h('h4', null, '☀️ Tu día'),
     sw('morning', 'Tarjeta de la mañana: clima, recordatorios de hoy, chats sin leer y titulares', 'ia-morning'),
     sw('activities', 'Sugerir una actividad según el clima', 'ia-activities'),
@@ -42,6 +45,16 @@ export async function iaSettings() {
   return s;
 }
 
+function memLine() {
+  const box = h('div', { id: 'ia-mem' }, h('p', { class: 'fine' }, 'Cargando…'));
+  import('../ia/conversacion.js').then(async C => {
+    const m = await C.memoria('ia'); box.innerHTML = '';
+    if (!m.length) { box.append(h('p', { class: 'fine', id: 'ia-mem-empty' }, 'Todavía nada: lo irá aprendiendo mientras conversan.')); return; }
+    box.append(h('ul', { class: 'ia-list', id: 'ia-mem-list' }, m.map(x => h('li', null, x))),
+      h('button', { class: 'btn ghost', id: 'ia-mem-forget', type: 'button', onclick: async () => { if (!(await confirmDialog('¿Olvidar lo que IA DUNA recuerda de ti y el resumen de la conversación?', 'Olvidar', true))) return; await C.olvidar('ia-duna', 'ia'); box.innerHTML = ''; box.append(h('p', { class: 'fine' }, 'Listo: IA DUNA ya no recuerda esos datos.')); toast('Memoria de IA DUNA borrada'); } }, '🧹 Olvidar lo que recuerda'));
+  }).catch(() => { box.innerHTML = ''; });
+  return box;
+}
 function routineLine(R) {
   const L = R.learned(); const sug = R.restSuggestion(L);
   if (!sug) return h('p', { class: 'fine', id: 'ia-routine-line' }, `Rutina: IA DUNA aún está aprendiendo (${L.days} de 3 días con uso suficiente).`);

@@ -29,16 +29,28 @@ async function audioForIA(blob) {
 const srcLinks = (src) => src?.length ? h('div', { class: 'ia-src' }, h('small', null, '🌐 Fuentes'), src.map(s => h('a', { href: s.u, 'data-title': s.t, rel: 'noopener noreferrer', title: s.u }, (s.t || s.u).slice(0, 70)))) : null;
 
 // ===== Llamada al servidor =====
-export async function askIA(mode, body = {}) {
-  if (navigator.onLine === false) throw new Error('Sin conexión a internet');
-  const { data, error } = await sb.functions.invoke('ia', { body: { mode, me: S.me?.display_name || '', ...body } });
-  if (error) {
-    let msg = 'IA DUNA no pudo responder. Intenta de nuevo.';
-    try { const j = await error.context.json(); if (j?.error) msg = j.error; } catch {}
-    throw new Error(msg);
-  }
-  if (typeof data?.left === 'number') S.iaLeft = data.left;
-  return data;
+// Tiempo máximo por modo, un reintento automático solo ante fallas de red/servidor (nunca ante límites o filtros)
+// y peticiones idénticas en curso compartidas (doble toque = una sola llamada y un solo cupo).
+const TMAX = { chat: 60000, mention: 60000, doc: 70000, tts: 20000, fix: 6000, suggest: 20000, translate: 25000, rewrite: 25000, summary: 45000, transcribe: 40000, describe: 40000, article: 45000, read: 25000 };
+const vuelo = new Map();
+export function askIA(mode, body = {}, { timeout, retry = !['fix', 'chat', 'mention', 'doc'].includes(mode) } = {}) {
+  if (navigator.onLine === false) return Promise.reject(new Error('Sin conexión a internet'));
+  const key = ['tts', 'translate', 'rewrite', 'transcribe', 'read', 'suggest'].includes(mode) ? mode + '|' + JSON.stringify(body).slice(0, 4000) : null;
+  if (key && vuelo.has(key)) return vuelo.get(key);
+  const once = async () => {
+    const { data, error } = await sb.functions.invoke('ia', { body: { mode, me: S.me?.display_name || '', ...body }, timeout: timeout || TMAX[mode] || 45000 });
+    if (error) {
+      let msg = 'IA DUNA no pudo responder. Intenta de nuevo.', st = error.context?.status || 0;
+      try { const j = await error.context.json(); if (j?.error) msg = j.error; } catch {}
+      if (/abort|timeout/i.test(error.name + ' ' + error.message)) msg = mode === 'chat' ? 'IA DUNA tardó demasiado. Intenta de nuevo.' : 'IA DUNA tardó demasiado.';
+      const e = new Error(msg); e.status = st; e.net = !st || st >= 500; throw e;
+    }
+    if (typeof data?.left === 'number') S.iaLeft = data.left;
+    return data;
+  };
+  const p = (async () => { try { return await once(); } catch (e) { if (retry && e.net && navigator.onLine !== false) { await new Promise(r => setTimeout(r, 900)); return await once(); } throw e; } })();
+  if (key) { vuelo.set(key, p); p.finally(() => vuelo.delete(key)).catch(() => {}); }
+  return p;
 }
 export async function iaConsent() {
   if (S.prefs.iaOk2) return true;
@@ -163,9 +175,9 @@ export async function iaAskImage(m) {
   ask('');
 }
 // Lectura en voz alta: un único reproductor (voz.js) → nunca dos voces a la vez
-export async function speak(text, btnEl, opts) {
+export async function speak(text, btnEl, opts = {}) {
   if (!(await iaConsent())) return;
-  const v = await import('./voz.js'); return v.speak(text, btnEl, opts);
+  const v = await import('./voz-control.js'); return v.decir(text, { boton: btnEl, dueño: 'ia', ...opts });
 }
 
 // ===== Chat propio "IA DUNA" (historial local) =====
@@ -198,7 +210,7 @@ export async function openIA(fromRoute = false) {
     h('div', { class: 'acts' }, btn('more', 'Más opciones', e => menu([
       { icon: 'bolt', label: deep ? 'Desactivar "Pensar más"' : 'Activar "Pensar más" (más lento)', action: () => { deep = !deep; S.prefs.iaDeep = deep; savePrefs(); deepB.classList.toggle('on', deep); toast(deep ? 'Pensar más: respuestas más elaboradas (pueden tardar ~30 s)' : 'Respuestas rápidas'); } },
       { icon: 'info', label: 'Sobre IA DUNA', action: () => iaInfo() },
-      { icon: 'trash', label: 'Borrar conversación', danger: true, action: async () => { if (!(await confirmDialog('¿Borrar la conversación con IA DUNA de este dispositivo?', 'Borrar', true))) return; hist = []; await kvDel(hkey()).catch(() => {}); S.iaLast = null; emit('chats'); draw(); } },
+      { icon: 'trash', label: 'Borrar conversación', danger: true, action: async () => { if (!(await confirmDialog('¿Borrar la conversación con IA DUNA de este dispositivo?', 'Borrar', true))) return; hist = []; await kvDel(hkey()).catch(() => {}); import('./conversacion.js').then(C => C.olvidarHilo(IA_ID)).catch(() => {}); S.iaLast = null; emit('chats'); draw(); } },
     ], e.currentTarget))));
   const ta = h('textarea', { rows: 1, placeholder: 'Pregúntale a IA DUNA', id: 'ia-input', 'aria-label': 'Escribe a IA DUNA', maxlength: 4000, enterkeyhint: 'send' });
   const sendB = h('button', { type: 'button', class: 'send-btn mic', id: 'ia-send', 'aria-label': 'Grabar pregunta de voz' }, icon('mic', 22));
@@ -260,22 +272,31 @@ export async function openIA(fromRoute = false) {
   async function submit(voice) {
     const text = ta.value.trim(); const img = pendingImg;
     if ((!text && !img && !voice) || sending) return;
-    if (!(await iaConsent())) return;
+    sending = 'Escribiendo…'; // candado inmediato: Enter + toque (o doble toque) no envían dos veces
+    if (!(await iaConsent())) { sending = false; return; }
     ta.value = ''; ta.style.height = 'auto'; pendingImg = null; drawAttach(); updateBtn();
-    const prev = hist.filter(x => !x.err).slice(-40).map(x => ({ r: x.r, t: x.t || (x.img ? (x.r === 'me' ? '[Envié una foto]' : '[Generaste una imagen]') : x.voice ? '[Nota de voz]' : '') }));
-    hist.push({ r: 'me', t: text, at: new Date().toISOString(), ...(img ? { img: img.thumb } : {}), ...(voice ? { voice: true, dur: voice.dur } : {}) });
+    const C = await import('./conversacion.js'), V = await import('./voz-control.js');
+    V.stop('nuevo turno'); // la persona tomó el turno: se calla la voz anterior
+    const ctx = await C.contexto(IA_ID, hist); // ventana + resumen + memoria ANTES de añadir este turno
+    const mine = { r: 'me', t: text, at: new Date().toISOString(), ...(img ? { img: img.thumb } : {}), ...(voice ? { voice: true, dur: voice.dur } : {}) };
+    hist.push(mine);
     sending = statusFor(text, !!img, !!voice); sub.textContent = sending.replace('…', '').toLowerCase() + '…'; draw(); saveHist();
+    const hablar = !!voice && S.prefs.ia?.autoVoz !== false;
+    let r = null;
     try {
-      if (voice) import('./voz.js').then(v => v.stop());
-      const r = await askIA('chat', { text, history: prev, deep, ...(voice ? { voz: true } : {}), ...(img ? { images: [{ m: img.m, d: img.d }] } : {}), ...(voice ? { audio: voice.audio } : {}) });
-      let gimg = null; if (r.image?.d) { try { gimg = (await imgForIA(await (await fetch('data:' + r.image.m + ';base64,' + r.image.d)).blob(), 768)).thumb.replace(/^/, ''); gimg = 'data:' + r.image.m + ';base64,' + r.image.d; } catch {} }
-      hist.push({ r: 'ia', t: r.text, at: new Date().toISOString(), ...(r.sources?.length ? { src: r.sources } : {}), ...(gimg ? { img: gimg } : {}), ...(deep ? { deep: true } : {}) });
+      r = await C.turno(IA_ID, { text, audio: voice?.audio, images: img ? [img] : null }, () => askIA('chat', { text, ...ctx.body, deep, ...(voice ? { voz: true, audio: voice.audio } : {}), ...(hablar && V.motor() === 'neural' ? { tts: V.vozPref() } : {}), ...(img ? { images: [{ m: img.m, d: img.d }] } : {}) }));
+      if (r) {
+        if (r.heard) mine.heard = r.heard; // lo que dijiste en la nota de voz queda en el hilo
+        const gimg = r.image?.d ? 'data:' + r.image.m + ';base64,' + r.image.d : null;
+        hist.push({ r: 'ia', t: r.text, at: new Date().toISOString(), ...(r.sources?.length ? { src: r.sources } : {}), ...(gimg ? { img: gimg } : {}), ...(deep ? { deep: true } : {}) });
+        ctx.commit(r);
+      }
     } catch (e) { hist.push({ r: 'ia', t: '⚠️ ' + e.message, at: new Date().toISOString(), err: true }); }
     sending = false; sub.textContent = SUB;
     if (S.current === IA_ID) draw(); await saveHist();
-    // Modo voz: si preguntaste hablando, IA DUNA te responde hablando (una sola voz; tocar 🔊 o grabar la detiene)
+    // Modo voz: si preguntaste hablando, IA DUNA te responde hablando con UNA sola voz (la misma de toda la sesión)
     const last = hist[hist.length - 1];
-    if (voice && last?.r === 'ia' && !last.err && S.current === IA_ID && S.prefs.ia?.autoVoz !== false) { const b = [...document.querySelectorAll('#msgs .ia-act[aria-label="Escuchar"]')].pop(); speak(last.t, b); }
+    if (hablar && r && last?.r === 'ia' && !last.err && S.current === IA_ID) { const b = [...document.querySelectorAll('#msgs .ia-act[aria-label="Escuchar"]')].pop(); if (!r.audio && V.motor() === 'neural') V.usarTelefono(); V.decir(last.t, { boton: b, dueño: 'ia', audio: r.audio || null }); }
   }
   async function sendDoc(f) {
     if (sending) return; if (f.size > 6 * 1024 * 1024) return toast('El documento supera 6 MB');
@@ -297,6 +318,7 @@ export async function openIA(fromRoute = false) {
     try { const { VoiceRecorder } = await import('../../services/media.js'); rec = new VoiceRecorder(); await rec.start(); sendB.classList.add('rec'); ta.placeholder = '🎤 Grabando… toca ➤ para enviar'; ta.disabled = true; sendB.innerHTML = ''; sendB.append(icon('send', 22)); }
     catch { rec = null; toast('No se pudo usar el micrófono'); }
   }
+  import('./voz-control.js').then(V => V.interrumpirAlEscribir(ta));
   ta.addEventListener('input', () => { ta.style.height = 'auto'; ta.style.height = Math.min(140, ta.scrollHeight) + 'px'; updateBtn(); });
   ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !matchMedia('(pointer:coarse)').matches) { e.preventDefault(); submit(); } });
   ta.addEventListener('paste', async e => { const f = [...(e.clipboardData?.files || [])].find(x => x.type.startsWith('image/')); if (f) { e.preventDefault(); pendingImg = await imgForIA(f); drawAttach(); updateBtn(); } });

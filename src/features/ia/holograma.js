@@ -60,7 +60,7 @@ function particulas(cv) {
 /** Quita el holograma (con salida corta). */
 export function dismiss(now = false) {
   const my = el; if (!my) return; token++; clearTimeout(timer); cancelAnimationFrame(raf);
-  if (spoke) { spoke = false; import('./voz.js').then(V => V.stop()).catch(() => {}); }
+  if (spoke) { spoke = false; import('./voz-control.js').then(V => { if (V.ahora().dueño === 'saludo') V.stop('saludo cerrado'); }).catch(() => {}); }
   const kill = () => { my.remove(); if (el === my) el = null; };
   if (now) { kill(); return; }
   my.classList.add('out'); setTimeout(kill, reduced() ? 260 : 400);
@@ -79,7 +79,7 @@ export function show(now = new Date(), { preview = false, g = compose(contexto()
   if (!reduced()) { const cv = el.querySelector('.holo-fx'); if (cv) particulas(cv); }
   timer = setTimeout(() => { if (my === token) dismiss(); }, ms);
   if (soundOK()) sonido();
-  if (holoVoz() && soundOK()) import('./voz.js').then(V => { if (my !== token || V.speakingNow()) return; spoke = true; V.speak(g.speech, null, { onEnd: () => { spoke = false; } }); }).catch(() => {});
+  if (holoVoz() && soundOK()) import('./voz-control.js').then(V => { if (my !== token) return; spoke = true; V.decir(g.speech, { dueño: 'saludo', prioridad: 'baja', onEnd: () => { spoke = false; } }).then(() => { spoke = false; }); }).catch(() => {});
   if (!preview) saveLast(Date.now());
   return g;
 }
