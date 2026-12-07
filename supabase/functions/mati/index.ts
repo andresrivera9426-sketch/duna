@@ -368,7 +368,7 @@ async function transcribe(models: [string, number][], audio: any) {
   });
 }
 // ===== Temas: guardar, cerrar y marcar como preguntados =====
-async function applyTopics(uid: string, out: any, topics: any[], reply: string) {
+async function applyTopics(uid: string, out: any, topics: any[], reply: string, q = '', nudged = 0) {
   const open = topics.filter((t: any) => t.status === 'abierto'); const now = Date.now(); const tasks: Promise<unknown>[] = [];
   const tema = clip(out?.tema, 300).trim();
   if (tema.length >= 4 && !/_[a-z]+_|\{|\}/.test(tema) && !SENSITIVE.test(tema)) {
@@ -377,8 +377,21 @@ async function applyTopics(uid: string, out: any, topics: any[], reply: string) 
     if (dup) { if (at) tasks.push(sb.from('mati_topics').update({ follow_at: at.toISOString(), updated_at: new Date().toISOString() }).eq('id', dup.id).eq('user_id', uid)); }
     else tasks.push(sb.from('mati_topics').insert({ user_id: uid, t: tema.replace(/^\p{Ll}/u, c => c.toUpperCase()), follow_at: at?.toISOString() || null }));
   }
-  const cid = Number(out?.tema_cierra) || 0;
-  if (cid && open.some((t: any) => t.id === cid)) tasks.push(sb.from('mati_topics').update({ status: 'cerrado', outcome: clip(out?.tema_resultado, 300) || null, updated_at: new Date().toISOString() }).eq('id', cid).eq('user_id', uid));
+  // Cierre de un tema: solo si la persona contó cómo terminó (no en el turno en que MATI apenas pregunta) y al tema correcto
+  let cid = Number(out?.tema_cierra) || 0; const res = clip(out?.tema_resultado, 300).trim();
+  if (cid) {
+    const wordsOf = (x: string) => norm(x).split(' ').filter(w => w.length > 4);
+    const said = norm(q + ' ' + res); const overlap = (t: any) => wordsOf(t.t).filter(w => said.includes(w)).length;
+    const askedRecently = (t: any) => t.asked_at && now - Date.parse(t.asked_at) < 4 * 864e5;
+    const target = open.find((t: any) => t.id === cid);
+    if (cid === nudged || !res || /pendiente|sin respuesta|no (lo )?sabe|a[uú]n no/i.test(res)) cid = 0;
+    else if (target && !overlap(target) && !askedRecently(target)) {
+      // id equivocado: se cierra el tema que MATI acaba de preguntar o el que más coincide con lo que contó
+      const alt = open.filter((t: any) => askedRecently(t) || overlap(t)).sort((a: any, b: any) => (askedRecently(b) ? 1 : 0) - (askedRecently(a) ? 1 : 0) || overlap(b) - overlap(a))[0];
+      cid = alt ? alt.id : 0;
+    }
+  }
+  if (cid && open.some((t: any) => t.id === cid)) tasks.push(sb.from('mati_topics').update({ status: 'cerrado', outcome: res || null, updated_at: new Date().toISOString() }).eq('id', cid).eq('user_id', uid));
   // si la respuesta retomó un tema pendiente, se marca como preguntado (no se repite en 3 días)
   const r = norm(reply);
   for (const t of open.filter((t: any) => dueTopic(t, now) && t.id !== cid)) {
@@ -436,8 +449,10 @@ async function turn(b: any, u: any, emit: Emit | null) {
   let sys = persona(ctx.prof, name, role, voz) + '\n\n' + ctxBlock(ctx);
   // Seguimiento: si vuelve después de un rato y hay un tema que ya pasó, se le pide a MATI retomarlo en ESTA respuesta
   const lastAt = ctx.msgs.length ? new Date(ctx.msgs[ctx.msgs.length - 1].at).getTime() : 0;
-  const due = (ctx.topics || []).filter((t: any) => dueTopic(t, Date.now()));
-  if (due.length && !crisisHit && (mode === 'checkin' || (lastAt && Date.now() - lastAt > 6 * 3600e3))) sys += `\n\nSEGUIMIENTO AHORA: la persona vuelve ${ago(Date.now() - lastAt)}. En esta respuesta, después de saludarla con cariño, pregúntale con naturalidad (una sola vez) cómo le fue con «${due[0].t}» (id ${due[0].id}).`;
+  // primero los temas con fecha (una entrevista, un examen): son los que más sentido tiene retomar
+  const due = (ctx.topics || []).filter((t: any) => dueTopic(t, Date.now())).sort((a: any, b: any) => (a.follow_at ? 0 : 1) - (b.follow_at ? 0 : 1));
+  let nudgedId = 0;
+  if (due.length && !crisisHit && (mode === 'checkin' || (lastAt && Date.now() - lastAt > 6 * 3600e3))) nudgedId = due[0].id, sys += `\n\nSEGUIMIENTO AHORA: la persona vuelve ${ago(Date.now() - lastAt)}. En esta respuesta salúdala breve y con cariño (SIN decir que la esperabas, que la extrañaste ni que estabas aquí aguardando: ella tiene su vida y eso está bien) y pregúntale con naturalidad (una sola vez) cómo le fue con «${due[0].t}» (id ${due[0].id}).`;
   if (crisisHit) sys += '\n\nATENCIÓN: el último mensaje sugiere que la persona podría estar en riesgo. Sigue la regla de CRISIS ahora (crisis=true), con mucha calidez y sin sonar a protocolo.';
   // En paralelo: tareas (extracción dedicada, temperatura 0) y herramientas (solo si puede necesitar datos de afuera)
   let tasksDone: any[] = []; let srcs: Src[] = []; let tools: any[] = [];
@@ -498,7 +513,7 @@ async function turn(b: any, u: any, emit: Emit | null) {
     null,
     (async () => { await userSaved; return (await sb.from('mati_msgs').insert({ user_id: uid, r: 'm', t: reply, role, mood, voz, src: sources.length ? sources : null, kind: mode === 'checkin' ? 'checkin' : crisis ? 'crisis' : 'chat' }).select('id,at').single()).data; })(),
     mode === 'chat' ? remember(uid, out?.remember, ctx.mem).catch(() => []) : [],
-    mode === 'chat' ? applyTopics(uid, out, ctx.topics, reply).catch(() => '') : (async () => { await applyTopics(uid, {}, ctx.topics, reply).catch(() => ''); return ''; })(),
+    mode === 'chat' ? applyTopics(uid, out, ctx.topics, reply, q, nudgedId).catch(() => '') : (async () => { await applyTopics(uid, {}, ctx.topics, reply).catch(() => ''); return ''; })(),
     mode === 'chat' && um && um !== 'neutral' ? sb.from('mati_mood').insert({ user_id: uid, mood: um, note: clip(q, 120) }) : null,
     sb.from('mati_profile').update({ mood, role, updated_at: new Date().toISOString(), ...(mode === 'checkin' ? { last_checkin: slotKey } : {}) }).eq('user_id', uid),
   ]);

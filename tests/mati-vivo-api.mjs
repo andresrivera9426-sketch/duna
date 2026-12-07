@@ -59,7 +59,7 @@ if (STEPS.includes('temas')) {
   fs.writeFileSync('/tmp/mt/temas-uid.txt', uid);
   if (process.env.AGED) {
     const r = await turn('hola mati, volví', { role: 'compania' });
-    ok(/entrevista|tienda|c[oó]mo te fue/i.test(r.done?.reply || ''), 'Retoma el tema sola: «' + (r.done?.reply || '') + '»');
+    ok(/entrevista|tienda/i.test(r.done?.reply || ''), 'Retoma el tema sola: «' + (r.done?.reply || '') + '»');
     const r2 = await turn('me fue súper bien, me dieron el trabajo! empiezo el lunes');
     ok(r2.done?.reply?.length > 5, 'Celebra el resultado');
     const { data: cl } = await c.from('mati_topics').select('id,t,status,outcome').eq('user_id', uid).order('id', { ascending: false }).limit(5);
