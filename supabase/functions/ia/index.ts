@@ -82,6 +82,17 @@ Honestidad: no inventes datos. Para noticias, precios, clima, resultados deporti
 Puedes ver fotos y escuchar notas de voz que te envíen. Si te piden crear/dibujar/generar una imagen y tienes la herramienta generar_imagen, úsala.
 Seguridad: en salud, leyes o dinero da orientación general y recomienda consultar a un profesional cuando sea serio.`;
 
+// Continuidad de la conversación (hilo): mismas reglas en cada turno
+const HILO = `
+Continuidad: esta es una conversación seguida. Ten en cuenta todo lo anterior (mensajes, resumen y lo que sabes de la persona) y responde a su ÚLTIMO mensaje como continuación natural.
+• No saludes ni te presentes de nuevo si ya hablaron; no repitas lo que ya dijiste.
+• Si el último mensaje es corto ("sí", "y eso?", "el segundo", "cuánto cuesta"), interprétalo con el contexto anterior.
+• Si algo no está claro, haz UNA pregunta corta en vez de adivinar.
+• Responde una sola vez y en un solo bloque.`;
+const RECAP_SYS = (name: string) => `Mantienes la memoria de una conversación entre ${name} y su asistente IA DUNA. Devuelve JSON {"summary": "...", "memory": ["..."]}.
+summary: resumen actualizado y breve (máximo 120 palabras) de TODO lo hablado hasta ahora: une el resumen anterior con los mensajes que salen de la ventana. Temas, decisiones, pendientes y datos útiles para seguir la conversación. En tercera persona.
+memory: hasta 12 datos estables y útiles sobre ${name} que ${name} mismo contó (nombre con que quiere que le digan, ciudad, familia, gustos, trabajo, metas, fechas importantes, preferencias de cómo le respondan). Conserva los de la memoria actual que sigan vigentes, corrige los que cambiaron y agrega los nuevos. Frases cortas (máximo 20 palabras). NUNCA guardes contraseñas, números de documento, tarjetas, cuentas bancarias, direcciones exactas ni datos de salud o de otras personas sin necesidad. No inventes nada.`;
+
 // ===== Herramientas de internet (gratis, sin llaves) =====
 type Src = { t: string; u: string };
 const strip = (s: string) => s.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;|&#x27;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#(\d+);/g, (_, n) => String.fromCharCode(+n)).replace(/\s+/g, ' ').trim();
@@ -362,12 +373,41 @@ Deno.serve(async (req) => {
   try {
     let r: any;
     if (mode === 'chat') {
-      const hist = (Array.isArray(b?.history) ? b.history : []).slice(-40).map((x: any) => ({ role: x?.r === 'ia' ? 'model' : 'user', parts: [{ text: clip(x?.t, 4000) || '…' }] }));
+      // Hilo de la conversación (conversacion.js): ventana de turnos recientes + resumen de lo anterior + memoria corta de la persona
+      const raw = (Array.isArray(b?.history) ? b.history : []).slice(-24).map((x: any) => ({ role: x?.r === 'ia' ? 'model' : 'user', text: clip(x?.t, 3000).trim() })).filter((x: any) => x.text);
+      const hist: any[] = [];
+      for (const x of raw) { const l = hist[hist.length - 1]; if (l && l.role === x.role) l.parts[0].text += '\n' + x.text; else hist.push({ role: x.role, parts: [{ text: x.text }] }); } // turnos alternos
       while (hist.length && hist[0].role !== 'user') hist.shift();
-      const parts = [...media, { text: q || (media.some(p => p.inlineData.mimeType.startsWith('audio/')) ? '(Nota de voz: escúchala y responde a lo que dice)' : '¿Qué ves en esta imagen?') }];
+      if (hist.length && hist[hist.length - 1].role === 'user') hist.push({ role: 'model', parts: [{ text: '(sin respuesta)' }] });
+      const summary = clip(b?.summary, 2500).trim();
+      const memory = (Array.isArray(b?.memory) ? b.memory : []).slice(0, 15).map((m: any) => clip(m, 160).replace(/\s+/g, ' ').trim()).filter(Boolean);
+      const hasAudio = media.some(p => p.inlineData.mimeType.startsWith('audio/'));
+      const parts = [...media, { text: q || (hasAudio ? '(Nota de voz: escúchala y responde a lo que dice)' : '¿Qué ves en esta imagen?') }];
       const models: [string, number][] = b?.deep ? [[DEEP, 40000], [FAST, 30000], [BACKUP, 25000]] : QUICK;
-      const voz = !!b?.voz || media.some(p => p.inlineData.mimeType.startsWith('audio/'));
-      r = await withTools(models, PERSONA() + `\nEstás en el chat privado de IA DUNA con ${name}.` + (voz ? ' Modo voz: tu respuesta se leerá en voz alta. Responde breve y natural, como en una conversación hablada (2 a 4 frases, máximo 70 palabras salvo que pida más detalle), cálida y cercana, sin listas, viñetas, tablas, emojis ni markdown; los números y horas escríbelos como se dicen.' : ''), [...hist, { role: 'user', parts }], { img: true, max: 2500, think: b?.deep ? 'low' : 'medium' });
+      const voz = !!b?.voz || hasAudio;
+      const sys = PERSONA() + `\nEstás en el chat privado de IA DUNA con ${name}.` + HILO
+        + (memory.length ? `\nLo que sabes de ${name} (te lo contó antes; úsalo con naturalidad, sin recitarlo):\n• ${memory.join('\n• ')}` : '')
+        + (summary ? `\nResumen de la conversación anterior (lo más antiguo; los mensajes recientes vienen completos):\n${summary}` : '')
+        + (voz ? '\nModo voz: tu respuesta se leerá en voz alta. Responde breve y natural, como en una conversación hablada (2 a 4 frases, máximo 70 palabras salvo que pida más detalle), cálida y cercana, sin listas, viñetas, tablas, emojis ni markdown; los números y horas escríbelos como se dicen.' : '');
+      // En paralelo (sin gastar más cupo): transcripción de la nota de voz para el historial y resumen/memoria cuando el cliente lo pide
+      const heardP = hasAudio ? genFallback([[FAST, 15000], [BACKUP, 12000]], { systemInstruction: { parts: [{ text: 'Eres un transcriptor. Devuelve solo la transcripción literal del audio, con puntuación. Si no se entiende nada, responde exactamente: (no se entiende)' }] }, contents: [{ role: 'user', parts: [...media.filter(p => p.inlineData.mimeType.startsWith('audio/')), { text: 'Transcribe esta nota de voz.' }] }], generationConfig: { maxOutputTokens: 800, temperature: 0 } }).then(({ j }) => clean(textOf(j)).slice(0, 2000)).catch(() => '') : Promise.resolve('');
+      const fold = (Array.isArray(b?.recap) ? b.recap : []).slice(-40).map((x: any) => `${x?.r === 'ia' ? 'IA DUNA' : name}: ${clip(x?.t, 800).replace(/\s+/g, ' ')}`).filter((l: string) => !/:\s*$/.test(l));
+      const learn = (Array.isArray(b?.learn) ? b.learn : []).slice(-10).map((x: any) => `${x?.r === 'ia' ? 'IA DUNA' : name}: ${clip(x?.t, 600).replace(/\s+/g, ' ')}`).filter((l: string) => !/:\s*$/.test(l));
+      const recapP = (fold.length || learn.length) ? genFallback([[FAST, 15000], [BACKUP, 12000]], { systemInstruction: { parts: [{ text: RECAP_SYS(name) }] }, contents: [{ role: 'user', parts: [{ text: `Resumen anterior:\n${summary || '(ninguno)'}\n\nMemoria actual:\n${memory.map(m => '• ' + m).join('\n') || '(vacía)'}\n\nMensajes que salen de la ventana (agrégalos al resumen):\n${fold.join('\n') || '(ninguno)'}\n\nMensajes recientes (para aprender datos nuevos de ${name}):\n${learn.join('\n') || '(ninguno)'}` }] }], generationConfig: { maxOutputTokens: 900, temperature: 0.2, responseMimeType: 'application/json', responseSchema: { type: 'OBJECT', properties: { summary: { type: 'STRING' }, memory: { type: 'ARRAY', items: { type: 'STRING' } } }, required: ['summary', 'memory'] } } })
+        .then(({ j }) => { const o = JSON.parse(textOf(j)); return { summary: clip(o.summary, 2500), memory: (o.memory || []).slice(0, 15).map((m: any) => clip(m, 160)) }; }).catch(() => null) : Promise.resolve(null);
+      r = await withTools(models, sys, [...hist, { role: 'user', parts }], { img: true, max: 2500, think: b?.deep ? 'low' : 'medium' });
+      // no se retrasa la respuesta: si el resumen o la transcripción tardan más de 1,5 s extra, quedan para el próximo turno
+      const grace = <T,>(p: Promise<T>, ms: number) => Promise.race([p, new Promise<null>(r => setTimeout(() => r(null), ms))]);
+      const [heard, recap] = await Promise.all([grace(heardP, 2500), grace(recapP, 1500)]);
+      if (heard) r.heard = heard; if (recap) r.recap = recap;
+      // Modo voz: el audio de la respuesta viaja en la misma petición (sin segunda llamada ni segundo cupo); si tarda o falla, el cliente usa la voz del teléfono
+      if (voz && VOICES[b?.tts as string] && r.text && !r.image) {
+        try {
+          const { j } = await genFallback([[TTS, 15000]], { contents: [{ role: 'user', parts: [{ text: clip(r.text.replace(/[*_~`#•]/g, '').replace(/https?:\/\/\S+/g, '').replace(/\p{Extended_Pictographic}/gu, ''), 1500) }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: VOICES[b.tts as string] } } } } });
+          const p = (j?.candidates?.[0]?.content?.parts || []).find((x: any) => x.inlineData);
+          if (p) { let mt = String(p.inlineData.mimeType || ''); let data = p.inlineData.data; if (/L16|pcm/i.test(mt)) { const rate = +(mt.match(/rate=(\d+)/)?.[1] || 24000); data = encodeBase64(wav(unb64(data), rate)); mt = 'audio/wav'; } r.audio = { m: mt.split(';')[0], d: data }; }
+        } catch (e) { console.warn('ia tts en línea', e instanceof Upstream ? e.status : (e as Error)?.name); }
+      }
     } else if (mode === 'mention') {
       const ctx = ctxText(b?.context, 20000);
       r = await withTools(QUICK, PERSONA() + `\nTe mencionaron con @IA dentro de un chat ${b?.group ? 'de grupo' : 'entre dos personas'}. Tu respuesta la verán todos los participantes. Responde directamente a lo que pide ${name}, usando la conversación como contexto si sirve. Sé breve (máximo 150 palabras salvo que pidan más).`,
@@ -402,7 +442,7 @@ Deno.serve(async (req) => {
       }
       r = { text: ['translate', 'rewrite', 'transcribe'].includes(mode) ? clean(text) : brand(text) };
     }
-    return json({ text: r.text, sources: r.sources || [], image: r.image || null, left: lim.left });
+    return json({ text: r.text, sources: r.sources || [], image: r.image || null, left: lim.left, ...(r.heard ? { heard: r.heard } : {}), ...(r.recap ? { recap: r.recap } : {}), ...(r.audio ? { audio: r.audio } : {}) });
   } catch (e) {
     const st = e instanceof Upstream ? e.status : 0;
     console.error('ia error', mode, st || (e as Error)?.name);
