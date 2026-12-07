@@ -9,7 +9,7 @@ const direct = await p.evaluate(() => [...window.__duna.S.chats.values()].find(c
 await p.evaluate(id => { location.hash = '#/c/' + id; }, direct); await p.waitForSelector('#msg-input'); await sleep(1500);
 await p.evaluate(() => { const S = window.__duna.S; S.prefs.fx = { ...(S.prefs.fx || {}), snd: false, vib: false }; });
 const c = await p.createCDPSession(); await c.send('Emulation.setCPUThrottlingRate', { rate: 4 });
-const ids = ['confetti', 'fireworks', 'hearts', 'fire', 'lightning', 'butterflies', 'leaves', 'shake', 'stars', 'bubbles', 'notes', 'neon', 'snow', 'smoke', 'cheers', 'sob'];
+const ids = ['confetti', 'fireworks', 'hearts', 'fire', 'lightning', 'butterflies', 'leaves', 'shake', 'stars', 'bubbles', 'notes', 'neon', 'snow', 'smoke', 'cheers', 'sob', 'coins', 'laugh', 'mindblown', 'kiss', 'sleep', 'rain', 'party', 'rage'];
 const rows = [];
 for (const id of ids) {
   await p.evaluate(() => { window.__fr = []; let l = performance.now(); const f = t => { window.__fr.push(t - l); l = t; if (window.__run) requestAnimationFrame(f); }; window.__run = true; requestAnimationFrame(f); });

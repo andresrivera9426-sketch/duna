@@ -25,10 +25,10 @@ await pa.click('.pk-chips button[data-pk="frutas"]'); await sleep(1300); await p
 await pa.click('.pk-chips button[data-pk="x-memes"]'); await sleep(1300); await pa.screenshot({ path: OUT + '/panel-munecos-memes-18.png' });
 // 1) enviar «Una y nos vamos» → brindis + salto del muñeco
 await pa.click('.pk-chips button[data-pk="x-rumba"]'); await sleep(900); await pa.click('.pk-s[data-stk="x-unay"]'); const tSend = Date.now(); await sleep(200);
-const j1 = await pa.evaluate(() => { const i = document.querySelector('img.fx-jump'); if (!i) return null; const r = i.getBoundingClientRect(); return { w: r.width, src: /^data:image\/svg/.test(i.src) }; });
+let j1 = null; for (let k = 0; k < 4 && !(j1?.w > 150); k++) { j1 = await pa.evaluate(() => { const i = document.querySelector('img.fx-jump'); if (!i) return null; const r = i.getBoundingClientRect(); return { w: r.width, src: /^data:image\/svg/.test(i.src) }; }); if (!(j1?.w > 150)) await sleep(80); }
 ok(j1 && j1.w > 150 && j1.src, 'El muñeco SALTA del chat a la pantalla al enviar (' + JSON.stringify(j1) + ')'); let shotMs = Date.now(); await pa.screenshot({ path: OUT + '/enviar-brindis-salta.png' }); shotMs = Date.now() - shotMs;
-const px = await pa.evaluate(() => { const c = document.querySelector('.fx-canvas'); const x = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < x.length; i += 16) if (x[i] > 20) n++; return +(n / (x.length / 16)).toFixed(3); });
-ok(px > .25, `Efecto fuerte: cubre ${Math.round(px * 100)} % de la pantalla en el golpe (destello/brillo/partículas)`);
+let px = 0; const tPx = Date.now(); for (let k = 0; k < 8; k++) { px = Math.max(px, await pa.evaluate(() => { const c = document.querySelector('.fx-canvas'); const x = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < x.length; i += 16) if (x[i] > 20) n++; return +(n / (x.length / 16)).toFixed(3); })); await sleep(120); }
+ok(px > .25, `Efecto fuerte: en su golpe cubre ${Math.round(px * 100)} % de la pantalla (v121: cada efecto tiene su propio golpe, ya no un destello común)`); shotMs += Date.now() - tPx;
 await sleep(1000); let s2 = Date.now(); await pa.screenshot({ path: OUT + '/enviar-brindis-2.png' }); shotMs += Date.now() - s2; await sleep(2600);
 ok(!(await pa.$('img.fx-jump')), 'El muñeco vuelve a su globo y desaparece de la pantalla (≤ 3,2 s)');
 while (Date.now() - tSend < 8000 && await pa.evaluate(() => getComputedStyle(document.querySelector('.fx-canvas')).display !== 'none')) await sleep(100); const tStop = (Date.now() - tSend - shotMs) / 1000; ok(tStop < 5.6, `El efecto se detiene solo y retira el canvas (${tStop.toFixed(1)} s desde el envío, sin contar el tiempo de las capturas)`);

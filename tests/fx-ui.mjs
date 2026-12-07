@@ -22,7 +22,7 @@ if (!(await pa.$('.info-row'))) { await pa.evaluate(() => document.querySelector
 await pa.evaluate(() => [...document.querySelectorAll('.info-row')].find(b => /Efectos y stickers/.test(b.textContent)).click()); await pa.waitForSelector('#fx-on', { timeout: 8000 }); await sleep(300);
 const defs = await pa.evaluate(() => ['fx-on', 'fx-auto', 'fx-snd', 'fx-vib', 'fx-anim'].map(i => document.getElementById(i).checked)); const vol = await pa.$eval('#fx-vol', e => +e.value);
 ok(defs.every(Boolean) && vol >= 55 && await pa.$('#fx-reduce') != null, `Ajustes › Efectos y stickers: efectos, automáticos, sonido, vibración y stickers animados activos; volumen ${vol}% (v120: más fuerte); «reducir movimiento» presente`);
-const nTest = await pa.$$eval('.fxs-test .fxp-it', e => e.length); ok(nTest === 16, `16 efectos para probar en Ajustes (${nTest})`);
+const nTest = await pa.$$eval('.fxs-test .fxp-it', e => e.length); ok(nTest === 24, `24 efectos para probar en Ajustes (${nTest})`);
 await pa.screenshot({ path: OUT + '/ajustes-efectos.png' });
 await pa.click('.fxs-test .fxp-it[data-fx="confetti"]'); await sleep(500);
 let L = await fxlog(pa); ok(L.at(-1)?.id === 'confetti' && L.at(-1).from === 'preview' && L.at(-1).canvas === true, 'Probar «Confeti» dibuja el efecto (canvas) · ' + JSON.stringify(L.at(-1)));
@@ -45,17 +45,17 @@ ok(total >= 40 && bad === 0, `${total} stickers en ${packs.length} packs, todos 
 await pa.click('.pk-chips button[data-pk="selva"]'); await sleep(300);
 // 3) Enviar sticker con efecto
 await pa.click('.pk-s[data-stk="jaguar"]'); await sleep(500);
-L = await fxlog(pa); ok(L.at(-1).id === 'leaves' && L.at(-1).from === 'send' && L.at(-1).canvas, 'Al enviar el jaguar se lanza «Selva» (hojas) en mi pantalla · ' + JSON.stringify(L.at(-1)));
+L = await fxlog(pa); ok(L.at(-1).id === 'rage' && L.at(-1).from === 'send' && L.at(-1).canvas, 'Al enviar el jaguar se lanza «Rabia» (v121: el jaguar ruge) en mi pantalla · ' + JSON.stringify(L.at(-1)));
 await pa.screenshot({ path: OUT + '/enviar-jaguar-selva.png' }); await sleep(3600);
 const sent = await pa.evaluate(() => { const l = [...window.__duna.S.msgs.get(window.__duna.S.current)].pop(); return { kind: l.kind, body: l.body, meta: l.meta, id: l.id, bubble: !!document.querySelector('#msgs img.pk[data-stk="jaguar"]') }; });
-ok(sent.kind === 'text' && sent.body === '🐆' && sent.meta?.stk === 'jaguar' && sent.meta?.fx === 'leaves' && sent.bubble, 'El mensaje viaja como texto «🐆» + meta {stk, fx} (clientes viejos ven el emoji) y se ve el sticker animado: ' + JSON.stringify(sent.meta));
+ok(sent.kind === 'text' && sent.body === '🐆' && sent.meta?.stk === 'jaguar' && sent.meta?.fx === 'rage' && sent.bubble, 'El mensaje viaja como texto «🐆» + meta {stk, fx} (clientes viejos ven el emoji) y se ve el sticker animado: ' + JSON.stringify(sent.meta));
 // chispas y brillo del compositor al enviar
 await pa.evaluate(() => { document.querySelector('.comp-box').classList.remove('fx-glow'); }); await sendText(pa, '🎉'); await sleep(350);
 const glow = await pa.evaluate(() => document.querySelector('.comp-box').classList.contains('fx-glow')); L = await fxlog(pa);
 ok(glow && L.at(-1).id === 'confetti' && L.at(-1).from === 'send', 'Enviar «🎉» solo: efecto automático «Confeti» + brillo del cuadro de texto/chispas del botón Enviar'); await pa.screenshot({ path: OUT + '/enviar-confeti-teclado.png' }); await sleep(3600);
 // 4) B recibe: una sola vez
 await sleep(1500); L = await fxlog(pb); const recv = L.filter(x => x.from === 'recv');
-ok(recv.length >= 1 && recv.some(x => x.id === 'confetti' || x.id === 'leaves'), 'B recibe y VE los mensajes con efecto: ' + recv.map(x => x.id).join(', '));
+ok(recv.length >= 1 && recv.some(x => x.id === 'confetti' || x.id === 'rage'), 'B recibe y VE los mensajes con efecto: ' + recv.map(x => x.id).join(', '));
 await pb.screenshot({ path: OUT + '/recibe-efecto.png' });
 const nB = recv.length; await pb.evaluate(() => { location.hash = '#/'; }); await sleep(1200); await pb.evaluate(id => { location.hash = '#/c/' + id; }, direct); await sleep(2500);
 ok((await fxlog(pb)).filter(x => x.from === 'recv').length === nB, 'Al volver a abrir el chat NO se repite el efecto (se ve una sola vez)');
@@ -66,7 +66,7 @@ L = (await fxlog(pa)).filter(x => x.from === 'recv'); ok(L.length === nA + 1 && 
 await pa.click('#msg-input'); await pa.type('#msg-input', 'Hola con rayo'); await pa.evaluate(() => document.querySelector('#send-btn').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 300, clientY: 700 }))); await sleep(400);
 const hasItem = await pa.evaluate(() => [...document.querySelectorAll('.ctx button, .ctx [role=menuitem], .ctx *')].some(x => /Enviar con efecto/.test(x.textContent)));
 ok(hasItem, 'Mantener presionado Enviar muestra «Enviar con efecto…»'); await pa.evaluate(() => [...document.querySelectorAll('.ctx button, .ctx [role=menuitem]')].find(x => /Enviar con efecto/.test(x.textContent)).click());
-await pa.waitForSelector('#fxp-grid .fxp-it', { timeout: 5000 }); const nfx = await pa.$$eval('#fxp-grid .fxp-it', e => e.length); ok(nfx === 16, 'El selector muestra los 16 efectos con su emoji'); await pa.screenshot({ path: OUT + '/selector-efecto.png' });
+await pa.waitForSelector('#fxp-grid .fxp-it', { timeout: 5000 }); const nfx = await pa.$$eval('#fxp-grid .fxp-it', e => e.length); ok(nfx === 24, 'El selector muestra los 24 efectos con su emoji'); await pa.screenshot({ path: OUT + '/selector-efecto.png' });
 await pa.click('#fxp-grid .fxp-it[data-fx="lightning"]'); await sleep(500); ok((await fxlog(pa)).at(-1).id === 'lightning', 'Tocar un efecto lo previsualiza'); await sleep(1500);
 await pa.click('#fxp-send'); await sleep(2500);
 const lm = await pa.evaluate(() => { const l = [...window.__duna.S.msgs.get(window.__duna.S.current)].pop(); return { body: l.body, fx: l.meta?.fx, shake: document.querySelector('#conv').classList.contains('fx-shake'), tr: getComputedStyle(document.querySelector('#conv')).transform }; });
@@ -77,8 +77,8 @@ await sendText(pa, '🔥'); await sleep(3500); ok((await fxlog(pb)).length === n
 await pa.evaluate(() => { const S = window.__duna.S; S.prefs.fx = { ...(S.prefs.fx || {}), auto: false }; }); await sendText(pa, '❤️'); await sleep(1000);
 const noAuto = await pa.evaluate(() => { const l = [...window.__duna.S.msgs.get(window.__duna.S.current)].pop(); return l.meta?.fx || null; }); ok(noAuto === null, 'Con «automáticos» apagado, ❤️ se envía sin efecto'); await sleep(2500);
 // 8) Emoji grande animado y layout intacto
-const big = await pa.evaluate(() => { const e = [...document.querySelectorAll('#msgs .txt.big.aemo')].pop(); return e ? { anim: e.dataset.ea, name: getComputedStyle(e).animationName, fs: getComputedStyle(e).fontSize } : null; });
-ok(big && /aemoPop/.test(big.name), 'Emoji solo: grande y animado (' + JSON.stringify(big) + ')'); await pa.screenshot({ path: OUT + '/chat-emoji-grande.png' });
+const big = await pa.evaluate(() => { const e = [...document.querySelectorAll('#msgs .txt.big.aemo')].pop(); const o = e?.querySelector('.eo'); return o ? { anim: o.dataset.ea, n: e.querySelectorAll('.eo').length, name: getComputedStyle(o).animationName, idle: getComputedStyle(o.firstChild).animationName, fs: getComputedStyle(e).fontSize } : null; });
+ok(big && /eoIn/.test(big.name) && /^eo/.test(big.idle) && parseFloat(big.fs) >= 40, 'Emoji solo: grande y animado (' + JSON.stringify(big) + ')'); await pa.screenshot({ path: OUT + '/chat-emoji-grande.png' });
 const head1 = await pa.evaluate(() => { const r = document.querySelector('.conv-head').getBoundingClientRect(); const m = document.querySelector('#msgs').getBoundingClientRect(); return [r.top, r.height, m.left, m.width]; });
 ok(JSON.stringify(head0) === JSON.stringify(head1) && !(await pa.evaluate(() => document.querySelector('#conv').className.includes('fx-shake'))), 'El diseño del chat (cabecera y lista) queda igual tras los efectos: ' + JSON.stringify(head1));
 ok(!errors.length, 'Sin errores JS/CSP ' + errors.join(' | '));
