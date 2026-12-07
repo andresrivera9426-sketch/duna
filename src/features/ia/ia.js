@@ -33,7 +33,7 @@ const srcLinks = (src) => src?.length ? h('div', { class: 'ia-src' }, h('small',
 // y peticiones idénticas en curso compartidas (doble toque = una sola llamada y un solo cupo).
 const TMAX = { chat: 60000, mention: 60000, doc: 70000, tts: 20000, fix: 6000, suggest: 20000, translate: 25000, rewrite: 25000, summary: 45000, transcribe: 40000, describe: 40000, article: 45000, read: 25000 };
 const vuelo = new Map();
-export function askIA(mode, body = {}, { timeout, retry = !['fix', 'chat', 'mention', 'doc'].includes(mode) } = {}) {
+export function askIA(mode, body = {}, { timeout, retry = !['fix', 'chat', 'mention', 'doc', 'tts'].includes(mode) } = {}) {
   if (navigator.onLine === false) return Promise.reject(new Error('Sin conexión a internet'));
   const key = ['tts', 'translate', 'rewrite', 'transcribe', 'read', 'suggest'].includes(mode) ? mode + '|' + JSON.stringify(body).slice(0, 4000) : null;
   if (key && vuelo.has(key)) return vuelo.get(key);
@@ -296,7 +296,7 @@ export async function openIA(fromRoute = false) {
     if (S.current === IA_ID) draw(); await saveHist();
     // Modo voz: si preguntaste hablando, IA DUNA te responde hablando con UNA sola voz (la misma de toda la sesión)
     const last = hist[hist.length - 1];
-    if (hablar && r && last?.r === 'ia' && !last.err && S.current === IA_ID) { const b = [...document.querySelectorAll('#msgs .ia-act[aria-label="Escuchar"]')].pop(); if (!r.audio && V.motor() === 'neural') V.usarTelefono(); V.decir(last.t, { boton: b, dueño: 'ia', audio: r.audio || null }); }
+    if (hablar && r && last?.r === 'ia' && !last.err && S.current === IA_ID) { const b = [...document.querySelectorAll('#msgs .ia-act[aria-label="Escuchar"]')].pop(); V.decir(last.t, { boton: b, dueño: 'ia', audio: r.audio || null }); } // sin audio en línea: decir() pide la voz natural una vez; si falla, queda la del teléfono toda la sesión
   }
   async function sendDoc(f) {
     if (sending) return; if (f.size > 6 * 1024 * 1024) return toast('El documento supera 6 MB');

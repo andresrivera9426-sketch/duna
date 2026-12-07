@@ -167,5 +167,5 @@ if (typeof document !== 'undefined') {
   addEventListener('duna:media', () => stop('media'));
   addEventListener('duna:rec', () => stop('graba'));
   addEventListener('hashchange', () => { if (curOwner === 'ia' && location.hash !== '#/c/ia-duna' && !document.querySelector('.reader')) stop('sale del chat'); });
-  (window.__duna ||= {}).voz = { ahora, registro, stop };
+  (window.__duna ||= {}).voz = { ahora, registro, stop, decir };
 }
