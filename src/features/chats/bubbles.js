@@ -6,7 +6,7 @@ import { mediaUrl, mediaBlob } from '../../services/media.js';
 import { stickerUrl } from '../../shared/stickers.js';
 import { fxWatch } from '../fx/trigger.js';
 import { packSticker } from '../fx/stkimg.js';
-import { emojiAnim } from '../fx/prefs.js';
+import { emojiBig } from '../fx/emojibig.js';
 import { gifUrl } from '../../shared/gifs.js';
 import { avatar, ticks } from '../../shared/people.js';
 import { iaBody } from '../ia/ia-lite.js';
@@ -260,7 +260,7 @@ export function bubble(m, { group, first, onAction, scrollTo }) {
   const pk = m.kind === 'text' && !ai && !m.deleted_for_all && !m._err && typeof m.meta?.stk === 'string' ? m.meta.stk : null;
   if (pk) { content.push(packSticker(pk, m.body)); cls = ' sticker-b pk-b'; }
   const emojiOnly = !pk && m.kind === 'text' && !ai && onlyEmoji(m.body);
-  if (body && !pk && !m.deleted_for_all && m.kind !== 'poll') content.push(h('div', { class: 'txt' + (emojiOnly ? ' big aemo' : ''), dataset: emojiOnly ? { ea: emojiAnim(m.body) } : undefined, html: richText(body, mentionMap(m.chat_id)) }));
+  if (body && !pk && !m.deleted_for_all && m.kind !== 'poll') content.push(emojiOnly ? emojiBig(body) : h('div', { class: 'txt', html: richText(body, mentionMap(m.chat_id)) }));
   const orig = mine && !m.deleted_for_all && m.kind !== 'poll' ? getOrig(m.id) : null;
   if (orig && fixOpen.has(m.id)) content.push(h('div', { class: 'fix-block' }, h('small', null, '✨ Corregido por IA DUNA · tu original'), h('div', { class: 'txt' }, orig),
     h('button', { class: 'fix-undo', onclick: e => { e.stopPropagation(); restoreOrig(m, orig); } }, 'Restaurar original')));

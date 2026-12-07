@@ -18,6 +18,14 @@ export const EFFECTS = [
   { id: 'smoke', icon: '💨', label: 'Humo', dur: 3.4, vib: [20, 90, 20] },
   { id: 'cheers', icon: '🍻', label: 'Brindis', dur: 3.2, vib: [15, 40, 15, 40, 60] },
   { id: 'sob', icon: '😭', label: 'Llanto dramático', dur: 3.4, vib: [30, 60, 30, 60, 30, 60, 120] },
+  { id: 'coins', icon: '🪙', label: 'Lluvia de plata', dur: 3, vib: [10, 30, 10, 30, 10, 30, 10] },
+  { id: 'laugh', icon: '😂', label: 'Carcajada', dur: 2.6, vib: [20, 40, 20, 40, 20, 40, 20] },
+  { id: 'mindblown', icon: '🤯', label: 'Mente volada', dur: 2.6, vib: [10, 30, 10, 30, 150] },
+  { id: 'kiss', icon: '💋', label: 'Besito', dur: 2.6, vib: [35, 120, 15] },
+  { id: 'sleep', icon: '😴', label: 'A dormir', dur: 3.6, vib: [60, 400, 60] },
+  { id: 'rain', icon: '🌧️', label: 'Aguacero', dur: 3.6, vib: [5, 30, 5, 30, 5, 30, 5, 30] },
+  { id: 'party', icon: '🪩', label: 'Rumba (bajo)', dur: 3, vib: [50, 200, 50, 200, 50, 200, 50] },
+  { id: 'rage', icon: '😡', label: 'Rabia', dur: 2.6, vib: [80, 30, 80, 30, 120] },
 ];
 export const FX_BY_ID = Object.fromEntries(EFFECTS.map(e => [e.id, e]));
 const DEF = { show18: false, age18: false, on: true, snd: true, vib: true, auto: true, anim: true, vol: 0.6, reduce: null };
@@ -32,12 +40,20 @@ applyMotion();
 
 // Palabras y emojis que disparan un efecto solos (como en iMessage/Telegram). Solo se usan al ENVIAR: el efecto viaja en el mensaje cifrado.
 const AUTO = [
+  [/💰|🤑|💸|🪙|💵|quincena/i, 'coins'],
+  [/😂|🤣|😆|😹|jajaja/i, 'laugh'],
+  [/🤯/, 'mindblown'],
+  [/😘|💋|😚|un besito/i, 'kiss'],
+  [/😴|💤|🥱|qu[eé] sue[ñn]o/i, 'sleep'],
+  [/🌧|☔|⛈|aguacero/i, 'rain'],
+  [/🪩|🕺🏻|a rumbear|hoy se rumbea/i, 'party'],
+  [/😡|🤬|💢|😤/, 'rage'],
   [/🍻|🥂|🍾|brindemos|brindis|¡salud!|cheers/i, 'cheers'],
   [/🚬|💨/, 'smoke'],
   [/😭|llanto dram/i, 'sob'],
   [/feliz cumplea[ñn]os|cumple feliz|happy birthday|🎂|🎈/i, 'fireworks'],
   [/felicidades|felicitaciones|(?<![a-zá-ú])go+l+(?![a-zá-ú])|campeones|🎉|🥳|🎊/i, 'confetti'],
-  [/te amo|te quiero|❤|😍|🥰|💕|💖|💘|💗|💞|😘/i, 'hearts'],
+  [/te amo|te quiero|❤|😍|🥰|💕|💖|💘|💗|💞/i, 'hearts'],
   [/🔥|a todo vapor|¡?fuego/i, 'fire'],
   [/⚡|trueno|rel[aá]mpago/i, 'lightning'],
   [/🦋|mariposa/i, 'butterflies'],
@@ -46,7 +62,7 @@ const AUTO = [
   [/🫧|burbuja/i, 'bubbles'],
   [/🎶|🎵|🎷|🎺|💃|🕺|salsa|rumba/i, 'notes'],
   [/feliz navidad|🎄|❄|⛄|☃/i, 'snow'],
-  [/🤯|😱|terremoto/i, 'shake'],
+  [/😱|terremoto|temblor/i, 'shake'],
 ];
 export function autoFx(text) {
   const t = (text || '').trim(); if (!t || t.length > 160) return null;
@@ -57,7 +73,7 @@ export function autoFx(text) {
 export const is18 = id => typeof id === 'string' && id.startsWith('x-');
 export const can18 = () => { const p = fxPrefs(); return !!p.age18 && !!p.show18; };
 // Emojis sueltos grandes y animados
-const ANIM = { heart: /^[❤️💕💖💗💘💞🩷🧡💛💚💙💜🤍🖤🤎]+$/u, laugh: /^[😂🤣😆😹]+$/u, fire: /^[🔥]+$/u, clap: /^[👏🙌🎉🥳🎊]+$/u, wow: /^[😮😲🤯😱]+$/u, love: /^[😍🥰😘]+$/u };
+const ANIM = { heart: /^[❤️💕💖💗💘💞🩷🧡💛💚💙💜🤍🖤🤎]+$/u, laugh: /^[😂🤣😆😹]+$/u, fire: /^[🔥]+$/u, clap: /^[👏🙌🎉🥳🎊]+$/u, wow: /^[😮😲🤯😱]+$/u, love: /^[😍🥰😘💋]+$/u, cry: /^[😭😢🥺😿]+$/u, sleep: /^[😴💤🥱]+$/u, rage: /^[😡🤬😤💢👿]+$/u, dance: /^[🪩🕺💃🎶🎵]+$/u, money: /^[💰🤑💸🪙💵]+$/u };
 export function emojiAnim(t) { const s = (t || '').replace(/\uFE0F/g, ''); for (const [k, re] of Object.entries(ANIM)) if (re.test(s)) return k; return 'pop'; }
 
 // «Visto una vez»: cada efecto recibido suena una sola vez por teléfono

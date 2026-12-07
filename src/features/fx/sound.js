@@ -1,42 +1,89 @@
-// Sonidos de los efectos: sintetizados en el teléfono con Web Audio (código propio de DUNA → sin archivos de audio, sin derechos de
-// terceros, sin descargas, funcionan sin conexión). v120: capas «brutales» (bajos que caen, explosiones, subidas, barridos, público)
-// pasando por un compresor + limitador para que suenen fuerte SIN saturar. Volumen por defecto 60 % (ajustable en Ajustes).
-// El interruptor de silencio del iPhone silencia Web Audio; en Android se usa el volumen multimedia (y se calla si hay una llamada o un audio sonando).
+// Sonidos de los efectos: 100 % sintetizados en el teléfono con Web Audio (código propio de DUNA → sin archivos, sin derechos de
+// terceros, sin descargas, funcionan sin conexión). v121: CADA efecto tiene su propio diseño sonoro (timbre, contorno de tono,
+// ritmo y capas distintas) para que se reconozcan con los ojos cerrados. Todo pasa por compresor + limitador → fuerte sin saturar.
+// Se callan con «Sonidos» apagado, volumen 0, durante una llamada o con la app en segundo plano. Volumen por defecto 60 %.
 import { fxPrefs } from './prefs.js';
-let ac = null, master = null, nb = null;
+let ac = null, master = null, nb = null, echo = null;
 function ctx() {
-  if (!ac) { const A = window.AudioContext || window.webkitAudioContext; if (!A) return null; ac = new A(); master = ac.createGain(); const comp = ac.createDynamicsCompressor(); comp.threshold.value = -20; comp.knee.value = 8; comp.ratio.value = 5; comp.attack.value = .003; comp.release.value = .22; const lim = ac.createDynamicsCompressor(); lim.threshold.value = -2; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = .001; lim.release.value = .08; const mk = ac.createGain(); mk.gain.value = 1.6; master.connect(comp).connect(mk).connect(lim).connect(ac.destination); }
+  if (!ac) {
+    const A = window.AudioContext || window.webkitAudioContext; if (!A) return null; ac = new A(); master = ac.createGain();
+    const comp = ac.createDynamicsCompressor(); comp.threshold.value = -20; comp.knee.value = 8; comp.ratio.value = 5; comp.attack.value = .003; comp.release.value = .22;
+    const lim = ac.createDynamicsCompressor(); lim.threshold.value = -2; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = .001; lim.release.value = .08;
+    const mk = ac.createGain(); mk.gain.value = 1.6; master.connect(comp).connect(mk).connect(lim).connect(ac.destination);
+    // eco (estrellas, nieve, beso)
+    echo = ac.createDelay(1); echo.delayTime.value = .19; const fb = ac.createGain(); fb.gain.value = .38; const wet = ac.createGain(); wet.gain.value = .5; echo.connect(fb).connect(echo); echo.connect(wet).connect(master);
+  }
   if (ac.state === 'suspended') ac.resume().catch(() => {}); return ac;
 }
-function noise() { if (nb) return nb; const b = ac.createBuffer(1, ac.sampleRate * 1.5, ac.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; return nb = b; }
-const tone = (f, t, dur, type = 'sine', g = .5, to = 0) => { const o = ac.createOscillator(), v = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); if (to) o.frequency.exponentialRampToValueAtTime(to, t + dur); v.gain.setValueAtTime(0.0001, t); v.gain.exponentialRampToValueAtTime(g, t + .015); v.gain.exponentialRampToValueAtTime(0.0001, t + dur); o.connect(v).connect(master); o.start(t); o.stop(t + dur + .03); };
-const hiss = (t, dur, g, ft = 'bandpass', f = 1500, f2 = 0, q = 1) => { const s = ac.createBufferSource(), fl = ac.createBiquadFilter(), v = ac.createGain(); s.buffer = noise(); fl.type = ft; fl.frequency.setValueAtTime(f, t); if (f2) fl.frequency.exponentialRampToValueAtTime(f2, t + dur); fl.Q.value = q; v.gain.setValueAtTime(0.0001, t); v.gain.exponentialRampToValueAtTime(g, t + Math.min(.05, dur / 3)); v.gain.exponentialRampToValueAtTime(0.0001, t + dur); s.connect(fl).connect(v).connect(master); s.start(t, Math.random() * .4); s.stop(t + dur + .03); };
-
-// ---- capas ----
-const boom = (t, g = 1, f = 150) => { tone(f, t, .9, 'sine', g, 34); tone(f * .5, t, 1.1, 'sine', g * .8, 28); hiss(t, .5, g * .7, 'lowpass', 1200, 60); hiss(t, .03, g * .5, 'highpass', 3000); };
-const drop = (t, g = .9) => { tone(240, t, 1.3, 'sine', g, 32); const o = ac.createOscillator(), fl = ac.createBiquadFilter(), v = ac.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(120, t); o.frequency.exponentialRampToValueAtTime(30, t + 1.2); fl.type = 'lowpass'; fl.frequency.setValueAtTime(900, t); fl.frequency.exponentialRampToValueAtTime(80, t + 1.2); v.gain.setValueAtTime(.0001, t); v.gain.exponentialRampToValueAtTime(g * .5, t + .02); v.gain.exponentialRampToValueAtTime(.0001, t + 1.25); o.connect(fl).connect(v).connect(master); o.start(t); o.stop(t + 1.3); };
-const riser = (t, d = .5, g = .4) => { const s = ac.createBufferSource(), fl = ac.createBiquadFilter(), v = ac.createGain(); s.buffer = noise(); fl.type = 'bandpass'; fl.Q.value = 2; fl.frequency.setValueAtTime(400, t); fl.frequency.exponentialRampToValueAtTime(7000, t + d); v.gain.setValueAtTime(.0001, t); v.gain.exponentialRampToValueAtTime(g, t + d * .95); v.gain.exponentialRampToValueAtTime(.0001, t + d + .04); s.connect(fl).connect(v).connect(master); s.start(t, Math.random() * .3); s.stop(t + d + .06); tone(200, t, d, 'sawtooth', g * .25, 900); };
-const whoosh = (t, d = .45, g = .7) => hiss(t, d, g, 'bandpass', 300, 3200, 1.4);
-const blast = (t, g = 1) => { boom(t, g, 120); hiss(t, 1.4, g, 'lowpass', 3500, 70); for (let i = 0; i < 7; i++) hiss(t + .15 + Math.random() * .7, .04, g * .4, 'highpass', 2500 + Math.random() * 3000); };
-const crowd = (t, d = 1.4, g = .35) => { for (let i = 0; i < 9; i++) { const st = t + Math.random() * .25; hiss(st, d * R0(.7, 1), g, 'bandpass', R0(700, 2600), 0, R0(3, 7)); } for (let i = 0; i < 4; i++) { const st = t + Math.random() * .3, f = R0(260, 420); tone(f, st, d * .8, 'sawtooth', g * .12, f * R0(1.2, 1.5)); } [0, .12, .21, .33, .42, .55, .63, .74].forEach(k => hiss(t + .25 + k + Math.random() * .05, .05, g * .8, 'highpass', 1400)); };
-const R0 = (a, b) => a + Math.random() * (b - a);
+function noise() { if (nb) return nb; const b = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; return nb = b; }
+const R0 = (a, b) => a + Math.random() * (b - a), pk = a => a[(Math.random() * a.length) | 0];
+const env = (v, t, a, g, dur) => { v.gain.setValueAtTime(0.0001, t); v.gain.exponentialRampToValueAtTime(g, t + a); v.gain.exponentialRampToValueAtTime(0.0001, t + dur); };
+// tono con barrido opcional, vibrato y filtro; out = master o eco
+const tone = (f, t, dur, type = 'sine', g = .5, to = 0, o2 = {}) => {
+  const o = ac.createOscillator(), v = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); if (to) o.frequency.exponentialRampToValueAtTime(to, t + (o2.glide || dur));
+  if (o2.vib) { const l = ac.createOscillator(), lg = ac.createGain(); l.frequency.value = o2.vib; lg.gain.value = o2.depth || f * .03; l.connect(lg).connect(o.frequency); l.start(t); l.stop(t + dur + .05); }
+  env(v, t, o2.a || .012, g, dur); let n = o; if (o2.lp) { const fl = ac.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.setValueAtTime(o2.lp, t); if (o2.lp2) fl.frequency.exponentialRampToValueAtTime(o2.lp2, t + dur); fl.Q.value = o2.q || 1; n = o.connect(fl); }
+  n.connect(v).connect(master); if (o2.echo) v.connect(echo); o.start(t); o.stop(t + dur + .05);
+};
+const hiss = (t, dur, g, ft = 'bandpass', f = 1500, f2 = 0, q = 1, o2 = {}) => {
+  const s = ac.createBufferSource(), fl = ac.createBiquadFilter(), v = ac.createGain(); s.buffer = noise(); s.loop = true; fl.type = ft; fl.frequency.setValueAtTime(f, t); if (f2) fl.frequency.exponentialRampToValueAtTime(f2, t + (o2.glide || dur)); fl.Q.value = q;
+  env(v, t, o2.a || Math.min(.05, dur / 3), g, dur);
+  if (o2.trem) { const l = ac.createOscillator(), lg = ac.createGain(), tg = ac.createGain(); l.frequency.value = o2.trem; lg.gain.value = .5; tg.gain.value = .5; l.connect(lg).connect(tg.gain); s.connect(fl).connect(tg).connect(v); l.start(t); l.stop(t + dur + .05); } else s.connect(fl).connect(v);
+  v.connect(master); if (o2.echo) v.connect(echo); s.start(t, Math.random() * .5); s.stop(t + dur + .05);
+};
+const kick = (t, g = 1, f = 150) => tone(f, t, .32, 'sine', g, 42, { glide: .12, a: .003 });
+const click = (t, g = .5, f = 3000) => hiss(t, .025, g, 'highpass', f, 0, 1, { a: .002 });
+const wood = (t, f = 1800, g = .5) => { tone(f, t, .07, 'sine', g, f * .9, { a: .002 }); tone(f * 2.7, t, .04, 'sine', g * .3, 0, { a: .002 }); };
+const bell = (t, f, g = .3, dur = 1.2, e = 0) => [1, 2.76, 5.4, 8.93].forEach((m, i) => tone(f * m, t, dur / (i + 1), 'sine', g / (i + 1.5), 0, { a: .003, echo: e }));
 const SND = {
-  confetti: t => { whoosh(t, .3, .8); boom(t + .2, 1); crowd(t + .25, 1.6, .4); hiss(t, .09, .9, 'bandpass', 2200, 0, 2); [523, 659, 784, 1047].forEach((f, i) => tone(f, t + .05 + i * .06, .18, 'triangle', .25)); hiss(t + .25, .5, .18, 'highpass', 4000); },
-  fireworks: t => { riser(t, .42, .45); blast(t + .45, .9); blast(t + 1.05, .8); blast(t + 1.7, .8); crowd(t + .6, 1.8, .3); tone(500, t, .45, 'sine', .22, 2200); hiss(t + .45, .8, 1, 'lowpass', 400, 60); tone(90, t + .45, .6, 'sine', .8, 38); [0, .12, .2, .33, .45].forEach(d => hiss(t + .95 + d, .06, .35, 'highpass', 3500)); },
-  hearts: t => { boom(t, .9, 110); boom(t + .32, .8, 110); whoosh(t + .55, .5, .5); [0, .3].forEach(d => { tone(70, t + d, .16, 'sine', .8, 45); tone(70, t + d + .15, .16, 'sine', .6, 45); }); tone(784, t + .65, .5, 'sine', .22); tone(1175, t + .75, .5, 'sine', .14); },
-  fire: t => { whoosh(t, .4, .9); blast(t + .05, .9); hiss(t + .2, 2, .6, 'lowpass', 800, 300); hiss(t, 1.2, .55, 'bandpass', 500, 1400, .8); for (let i = 0; i < 9; i++) hiss(t + .1 + Math.random() * 1, .03, .45, 'highpass', 2500 + Math.random() * 2500); },
-  lightning: t => { blast(t + .02, 1); drop(t + .3, .7); hiss(t, .12, 1, 'highpass', 1800); hiss(t + .05, 1.3, 1, 'lowpass', 220, 50); tone(60, t + .08, 1, 'sine', .7, 30); hiss(t + .32, .1, .8, 'highpass', 1500); },
-  butterflies: t => { whoosh(t, .7, .6); boom(t, .5, 200); [1318, 1568, 1976, 2349, 1760].forEach((f, i) => tone(f, t + i * .09, .6, 'sine', .14)); },
-  leaves: t => { whoosh(t, .6, .8); whoosh(t + .4, .6, .6); boom(t, .55, 160); hiss(t, .6, .35, 'highpass', 3000, 6000); hiss(t + .35, .7, .3, 'bandpass', 4500, 2500, .6); },
-  shake: t => { drop(t, 1); blast(t + .05, 1); blast(t + .7, .7); tone(80, t, .22, 'sine', .9, 40); hiss(t, .18, .6, 'lowpass', 300, 80); tone(70, t + .2, .22, 'sine', .8, 36); hiss(t + .4, .3, .35, 'lowpass', 200, 60); },
-  stars: t => { riser(t, .35, .35); boom(t + .35, .8, 180); [2093, 2637, 3136, 2637, 3520].forEach((f, i) => tone(f, t + i * .1, .35, 'triangle', .12)); },
-  bubbles: t => { whoosh(t, .5, .5); boom(t, .5, 220); [0, .12, .26, .4].forEach((d, i) => tone(300 + i * 90, t + d, .12, 'sine', .35, 900 + i * 120)); },
-  notes: t => { drop(t, .8); boom(t + .45, .7); boom(t + .9, .7); crowd(t + .3, 1.4, .3); [523, 659, 784, 880, 784, 1047].forEach((f, i) => { tone(f, t + i * .1, .22, 'triangle', .28); tone(f * 2, t + i * .1, .1, 'sine', .08); }); },
-  neon: t => { riser(t, .4, .4); drop(t + .4, .9); boom(t + .8, .6, 200); const o = ac.createOscillator(), fl = ac.createBiquadFilter(), v = ac.createGain(); o.type = 'sawtooth'; o.frequency.value = 110; fl.type = 'lowpass'; fl.frequency.setValueAtTime(200, t); fl.frequency.exponentialRampToValueAtTime(3500, t + .5); v.gain.setValueAtTime(.0001, t); v.gain.exponentialRampToValueAtTime(.35, t + .1); v.gain.exponentialRampToValueAtTime(.0001, t + .7); o.connect(fl).connect(v).connect(master); o.start(t); o.stop(t + .75); tone(1800, t + .55, .15, 'square', .15, 400); },
-  smoke: t => { whoosh(t, .9, .7); boom(t, .8, 90); hiss(t + .3, 1.6, .4, 'lowpass', 500, 150); hiss(t, 1.1, .5, 'lowpass', 900, 250); hiss(t + .15, .9, .22, 'bandpass', 500, 300, .5); tone(110, t, .9, 'sine', .12, 70); },
-  cheers: t => { boom(t + .02, .9); crowd(t + .15, 1.8, .45); [2637, 3520].forEach((f, i) => { tone(f, t + i * .02, .5, 'triangle', .3); tone(f * 1.5, t + i * .02, .3, 'sine', .08); }); hiss(t + .05, .7, .25, 'highpass', 5000); [0, .08, .17, .27].forEach(d => hiss(t + .2 + d, .05, .3, 'highpass', 3500)); tone(392, t + .35, .35, 'triangle', .12); tone(523, t + .45, .4, 'triangle', .12); },
-  sob: t => { drop(t, .7); hiss(t, 2, .35, 'lowpass', 1500, 300); boom(t + .6, .6, 90); [[311, 294, 0], [294, 277, .38], [277, 262, .76], [262, 185, 1.14]].forEach(([a, b, d], i) => { tone(a, t + d, i === 3 ? .8 : .34, 'sawtooth', .07, b); tone(a / 2, t + d, i === 3 ? .8 : .34, 'triangle', .22, b / 2); }); },
-  snow: t => { whoosh(t, 1, .5); boom(t, .4, 200); [1568, 1976, 2349, 1976].forEach((f, i) => tone(f, t + i * .14, .7, 'sine', .1)); },
+  // fiesta: pito de fiesta (sube con vibrato) + 3 «pops» de cañón + brillitos
+  confetti: t => { tone(330, t, .55, 'sawtooth', .35, 660, { vib: 18, depth: 20, lp: 2200, glide: .25 }); [0, .09, .17].forEach(d => { hiss(t + .3 + d, .06, .9, 'bandpass', 1200, 300, .8, { a: .002 }); kick(t + .3 + d, .6, 200); }); [1568, 2093, 2637, 3136, 2637].forEach((f, i) => tone(f, t + .5 + i * .07, .4, 'triangle', .12)); },
+  // pólvora: silbidos que suben + estallido + chisporroteo
+  fireworks: t => { [0, .6, 1.25, 1.9].forEach(d => { tone(700, t + d - .5 < t ? t : t + d - .5, .48, 'sine', .14, 2600, { vib: 30, depth: 50 }); hiss(t + d, .9, .9, 'lowpass', 2400, 90); kick(t + d, .9, 110); for (let i = 0; i < 8; i++) click(t + d + .15 + Math.random() * .7, R0(.15, .35), R0(3000, 6000)); }); },
+  // amor: latido «lub-dub» x2 + arpa que sube
+  hearts: t => { [0, .8].forEach(d => { tone(62, t + d, .16, 'sine', 1, 40, { a: .004 }); tone(58, t + d + .17, .2, 'sine', .8, 38, { a: .004 }); }); [523, 659, 784, 1047, 1319, 1568].forEach((f, i) => tone(f, t + .3 + i * .06, .9, 'triangle', .16, 0, { a: .003 })); },
+  // fuego: encendido (whoosh) + rugido grave + crepitar
+  fire: t => { hiss(t, .5, .9, 'bandpass', 250, 2000, 1.2, { a: .08 }); hiss(t + .1, 2.4, 1, 'lowpass', 320, 200, 1, { trem: 7 }); tone(55, t + .1, 2.2, 'sine', .45, 48, { a: .2 }); for (let i = 0; i < 26; i++) click(t + .15 + Math.random() * 2.2, R0(.2, .55), R0(1500, 5000)); },
+  // tormenta: chasquido seco + trueno que retumba
+  lightning: t => { hiss(t, .09, 1, 'highpass', 2500, 0, 1, { a: .001 }); hiss(t + .06, 2, 1, 'lowpass', 160, 55, 1, { trem: 5, a: .05 }); tone(48, t + .08, 1.6, 'sine', .7, 30); hiss(t + .62, .07, .9, 'highpass', 2200, 0, 1, { a: .001 }); hiss(t + .66, 1.4, .8, 'lowpass', 220, 60, 1, { trem: 4 }); },
+  // mariposas: aleteo (ruido con trémolo rápido) + cajita de música
+  butterflies: t => { [0, .45, .9].forEach((d, i) => hiss(t + d, .32, 1, 'bandpass', 1400 + i * 300, 2400, 1.2, { trem: 24, a: .02 })); [1568, 2093, 2637, 3136].forEach((f, i) => tone(f, t + .1 + i * .32, .22, 'triangle', .22, f * 1.06, { a: .002 })); },
+  // selva: ráfaga de viento + hojas + pájaros (trinos FM)
+  leaves: t => { hiss(t, 1.4, 1, 'bandpass', 400, 1400, .9, { glide: .6 }); for (let i = 0; i < 10; i++) hiss(t + .1 + Math.random() * 1.2, .08, .25, 'highpass', 4000); [0, .35, .5, 1.1].forEach(d => { const f = R0(2800, 4200); tone(f, t + .4 + d, .09, 'sine', .3, f * 1.4); tone(f * 1.2, t + .5 + d, .08, 'sine', .25, f * .9); }); },
+  // terremoto: retumbo sub + traqueteo
+  shake: t => { tone(34, t, 1.9, 'sine', 1, 28, { a: .05 }); hiss(t, 1.9, .9, 'lowpass', 120, 70, 1, { trem: 9 }); for (let i = 0; i < 14; i++) wood(t + Math.random() * 1.6, R0(300, 700), .35); },
+  // estrellas: campanita pentatónica con eco + brillo
+  stars: t => { [1760, 2093, 2349, 2637, 3136, 3520].sort(() => Math.random() - .5).forEach((f, i) => tone(f, t + .2 + i * .34, .9, 'sine', .22, 0, { a: .002, echo: 1 })); tone(440, t, 2.8, 'sine', .14, 0, { vib: 5, depth: 3, a: 1 }); tone(660, t, 2.8, 'triangle', .07, 0, { a: 1.1 }); },
+  // burbujas: «blups» que suben de tono + pop
+  bubbles: t => { for (let i = 0; i < 12; i++) { const s = t + i * .13 + Math.random() * .06, f = R0(180, 380); tone(f, s, .09, 'sine', .45, f * 3.2, { a: .003 }); } tone(900, t + 1.7, .05, 'sine', .4, 200, { a: .001 }); },
+  // salsa: clave 3-2 + campana + bajo tumbao
+  notes: t => { const b = .215; [0, 3, 6, 10, 12].forEach(k => wood(t + k * b, 2200, .5)); [0, 2, 4, 6, 8, 10, 12, 14].forEach((k, i) => { tone(560, t + k * b, .12, 'square', .06, 0, { lp: 2500 }); tone(835, t + k * b, .12, 'square', .05, 0, { lp: 2500 }); }); [[3, 110], [6, 165], [7, 147], [11, 110], [14, 165]].forEach(([k, f]) => tone(f, t + k * b, .3, 'triangle', .5, 0, { lp: 600 })); },
+  // neón: arpegio de sintetizador + láseres
+  neon: t => { [0, 3, 7, 12, 15, 19, 24, 19].forEach((s, i) => tone(220 * 2 ** (s / 12), t + i * .08, .12, 'square', .14, 0, { lp: 800 + i * 400 })); [0, .7, 1.1].forEach(d => tone(1800, t + .7 + d, .22, 'sine', .3, 160)); },
+  // nieve: viento suave + cascabeles
+  snow: t => { hiss(t, 3, .3, 'lowpass', 600, 1200, 2, { a: 1, trem: .8 }); for (let i = 0; i < 9; i++) { const s = t + .3 + i * .22; hiss(s, .12, .18, 'bandpass', 7000, 0, 6); tone(R0(2400, 3200), s, .25, 'sine', .05, 0, { echo: 1 }); } bell(t + 2, 1568, .25, 1.4, 1); },
+  // humo: exhalación larga «ffhhh» + burbujeo de hookah
+  smoke: t => { hiss(t, 1.8, .6, 'lowpass', 1600, 350, .8, { a: .25 }); hiss(t + .1, 1.5, .25, 'bandpass', 900, 500, 2, { a: .3 }); for (let i = 0; i < 9; i++) { const s = t + .2 + i * .1 + Math.random() * .05; tone(R0(70, 120), s, .08, 'sine', .5, R0(150, 220), { a: .004 }); } },
+  // brindis: choque de vasos (parciales inarmónicos) + espuma + «¡salud!» del público
+  cheers: t => { [0, .65].forEach(d => [2400, 3960, 5520, 7300].forEach((f, i) => tone(f + R0(-30, 30), t + d, 1.1 / (i + 1), 'sine', .2 / (i + 1), 0, { a: .001 }))); hiss(t + .15, 1.4, .25, 'highpass', 5000, 7000, 1); for (let i = 0; i < 8; i++) hiss(t + .3 + Math.random() * .3, 1.2, .2, 'bandpass', R0(500, 1600), 0, R0(4, 8)); },
+  // llanto: trombón triste «wah-wah-waaah» + sollozo
+  sob: t => { [[311, 0, .36], [294, .4, .36], [277, .8, .36], [262, 1.2, 1.1]].forEach(([f, d, dur], i) => tone(f, t + d, dur, 'sawtooth', .38, i === 3 ? f * .8 : 0, { lp: 400, lp2: 1400, q: 6, vib: i === 3 ? 6 : 0, depth: 8 })); hiss(t + 2.4, .35, .3, 'bandpass', 2500, 1200, 3); },
+  // plata: «cha-ching» de caja registradora + monedas que rebotan
+  coins: t => { [[2637, 0], [3520, .09]].forEach(([f, d]) => { tone(f, t + d, .5, 'square', .14, 0, { lp: 6000 }); tone(f * 1.5, t + d, .35, 'sine', .1); }); bell(t + .18, 1046, .25, .9); let g = .35; for (let k = 0, s = t + .45, gap = .22; k < 9; k++, s += gap, gap *= .78, g *= .88) tone(R0(3800, 4800), s, .07, 'sine', g, 0, { a: .001 }); },
+  // carcajada: sílabas «ja-ja-ja» (formantes) que bajan + risitas
+  laugh: t => { for (let i = 0; i < 7; i++) { const s = t + i * .13, f = 300 - i * 14; tone(f, s, .1, 'sawtooth', .38, f * .92, { lp: 1100, q: 5, a: .006 }); tone(f, s, .1, 'sawtooth', .18, 0, { lp: 2400, q: 8, a: .006 }); } [0, .1, .2].forEach(d => tone(900, t + 1 + d, .08, 'sine', .25, 1600)); },
+  // mente volada: subida → ¡BUM! → pitido de oído
+  mindblown: t => { hiss(t, .35, .5, 'bandpass', 300, 5000, 2); tone(120, t, .35, 'sawtooth', .2, 900, { lp: 2000 }); kick(t + .35, 1, 120); hiss(t + .35, 1.3, 1, 'lowpass', 3000, 60); tone(40, t + .35, 1.2, 'sine', .9, 25); tone(3600, t + .55, 1.6, 'sine', .07, 0, { a: .2 }); },
+  // besito: «mua» + pop + brillito
+  kiss: t => { hiss(t, .22, .5, 'lowpass', 600, 2200, 4); tone(320, t + .02, .2, 'sine', .3, 620); tone(1200, t + .24, .06, 'sine', .7, 250, { a: .001 }); tone(2093, t + .34, .5, 'triangle', .12, 0, { echo: 1 }); tone(2637, t + .42, .5, 'triangle', .1, 0, { echo: 1 }); },
+  // a dormir: ronquido (ruido grave que respira) + silbidito al exhalar
+  sleep: t => { [0, 1.5].forEach(d => { hiss(t + d, .8, 1, 'bandpass', 160, 260, 3, { trem: 28, a: .4 }); tone(70, t + d, .8, 'sawtooth', .35, 90, { lp: 380, a: .4, vib: 28, depth: 12 }); tone(1300, t + d + .85, .55, 'sine', .14, 1750, { a: .15 }); }); },
+  // aguacero: gotas sueltas + lluvia constante + trueno lejano
+  rain: t => { hiss(t, 3.2, .3, 'bandpass', 3000, 2500, .6, { a: .6 }); for (let i = 0; i < 40; i++) click(t + Math.random() * 3, R0(.08, .25), R0(2000, 7000)); hiss(t + 1.6, 1.4, .5, 'lowpass', 140, 60, 1, { trem: 3 }); },
+  // rumba: subida → caída del bajo + bombo a negras + hi-hat
+  party: t => { hiss(t, .45, .4, 'bandpass', 400, 6000, 2); tone(110, t + .45, .9, 'sine', .9, 38); for (let i = 0; i < 9; i++) { kick(t + .45 + i * .25, .95); click(t + .57 + i * .25, .3, 8000); } [55, 55, 73, 65].forEach((f, i) => tone(f, t + .45 + i * .5, .45, 'sawtooth', .25, 0, { lp: 300 })); },
+  // rabia: gruñido + pitido de olla a presión + pisotón
+  rage: t => { tone(85, t, .9, 'sawtooth', .45, 70, { lp: 500, vib: 16, depth: 9 }); kick(t, 1, 90); kick(t + .5, .9, 90); tone(1900, t + .6, 1.4, 'sine', .12, 2600, { vib: 9, depth: 60, a: .3 }); hiss(t + .6, 1.4, .2, 'highpass', 4000); },
 };
 export const SOUND_IDS = Object.keys(SND);
 /** Reproduce el sonido de un efecto. Devuelve true si sonó. Se calla en llamadas y con volumen 0. */
@@ -44,5 +91,5 @@ export function playSound(id, vol) {
   const p = fxPrefs(); if (!p.snd) return false; const v = vol ?? p.vol; if (!(v > 0) || !SND[id]) return false;
   if (window.__duna?.call || document.hidden) return false;
   const a = ctx(); if (!a) return false; if (a.state !== 'running') { a.resume().catch(() => {}); }
-  master.gain.value = Math.min(1, v) * 0.9; try { SND[id](a.currentTime + .01); return true; } catch { return false; }
+  master.gain.value = Math.min(1, v) * 0.9; try { SND[id](a.currentTime + .02); return true; } catch { return false; }
 }

@@ -25,3 +25,9 @@ Los packs +18 solo se muestran tras una declaración de mayoría de edad (no ver
 - Los 101 stickers se dibujan como muñecos recortados (sin fondo ni marco) con contorno blanco y sombra hechos con un filtro SVG propio; caras, brazos y pies de caricatura añadidos a frutas y objetos: todo código/arte propio de DUNA.
 - Salto del muñeco a la pantalla, destello, onda expansiva, brillo y sacudida/zoom de cámara: código propio (canvas + Web Animations).
 - Sonidos: siguen 100 % sintetizados con Web Audio (bajos que caen, explosiones, subidas, barridos y «público» hecho con ruido filtrado), con compresor y limitador. No se usa ninguna muestra de audio de terceros (ni CC0), así que no hay licencias que registrar.
+
+## v121 · stickers orgánicos, 24 efectos con firma propia y emojis vivos
+- Contorno de sticker irregular «recortado a mano» (turbulencia + desplazamiento SVG), blanco cálido, sombreado interior suave y luz de borde: filtro SVG propio. Gama baja: contorno liviano propio. Pelo que se mece, mejillas que laten y escenas rehechas con formas redondas (arbusto, ventana redonda, bandera ondeada, chiva, bafle, trompeta, congas): arte propio de DUNA.
+- 24 efectos (8 nuevos: plata, carcajada, mente volada, beso, sueño, aguacero, rumba, rabia), cada uno con sus partículas, física, cámara (golpe, temblor, latido, calor, viento, gelatina, estroboscopio, glitch, hundimiento, respiración…) y ritmo: código propio (canvas 2D + Web Animations). Los emojis que vuelan dentro de algunos efectos son los del sistema del teléfono (no se incluye ningún archivo).
+- 24 diseños de sonido distintos, 100 % sintetizados con Web Audio (osciladores, ruido filtrado, eco y compresor/limitador). Sin muestras de audio de terceros → nada que licenciar.
+- Emojis grandes animados: CSS propio sobre los emojis del sistema (no se incluyen imágenes de emojis de terceros).
